@@ -223,6 +223,13 @@
                                 <i class="fas fa-chart-bar"></i> 学生课时进度统计
                             </a>
                         </li>
+                        <!-- [年度账单明细] 2026-11-28 -->
+                        <li>
+                            <a class="nav-link" href="#" th:href="@{/kn_annual_bill}"
+                                th:class="${activeUri == 'kn_annual_bill_active'} ? 'nav-link active' : 'nav-link'">
+                                <i class="fas fa-file-invoice-dollar"></i> 年度账单明细
+                            </a>
+                        </li>
                         <li>
                             <a class="nav-link" href="#" th:href="@{/kn_subject_eda_stu_all}"
                                 th:class="${activeUri == 'kn_subject_eda_stu_all_link_active'} ? 'nav-link active' : 'nav-link'">

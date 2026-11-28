@@ -1,0 +1,114 @@
+<!doctype html>
+<!-- [年度账单明细] 2026-11-28 -->
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <title>年度账单明细</title>
+    <!-- Bootstrap core CSS -->
+    <link href="../assets/dist/css/bootstrap.css" th:href="@{/webjars/bootstrap/4.5.0/css/bootstrap.css}" rel="stylesheet">
+    <!-- Custom styles for this template -->
+    <link href="dashboard.css" th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
+    <style>
+        .bill-table th, .bill-table td { text-align: center; white-space: nowrap; }
+        .bill-table .row-name { text-align: left; }
+        /* 表的主题色：按月支付的表蓝、橙交替，课时结算的表绿色。表头深色底白字，各行隔行浅色底 */
+        .bill-table thead th { color: #fff; }
+        .theme-blue thead th   { background-color: #4472C4; }
+        .theme-orange thead th { background-color: #ED7D31; }
+        .theme-green thead th  { background-color: #00A84F; }
+        .theme-blue tbody tr:nth-child(odd)   { background-color: #D9E1F2; }
+        .theme-orange tbody tr:nth-child(odd) { background-color: #FBE4D5; }
+        .theme-green tbody tr:nth-child(odd)  { background-color: #E2EFDA; }
+        /* 格线跟着主题色走（比浅底色深一档），避免在浅色行上看不见 */
+        .theme-blue th, .theme-blue td, .theme-blue thead th, .theme-blue.table-bordered         { border-color: #B4C6E7; }
+        .theme-orange th, .theme-orange td, .theme-orange thead th, .theme-orange.table-bordered { border-color: #F8CBAD; }
+        .theme-green th, .theme-green td, .theme-green thead th, .theme-green.table-bordered     { border-color: #C6E0B4; }
+        /* 各行文字颜色 */
+        .row-plan   { color: #0070C0; }
+        .row-extra  { color: #FF3399; }
+        .row-settle { color: #00A84F; }
+        .row-advc   { color: #FF3399; font-weight: bold; }
+        .row-bad    { color: red; }
+    </style>
+</head>
+<body>
+<div th:replace="~{commons/bar::topbar}"></div>
+<div class="container-fluid">
+    <div class="row">
+        <div th:replace="~{commons/bar::sidebar(activeUri='kn_annual_bill_active')}"></div>
+        <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
+            <h2 class="mt-4 mb-2">年度账单明细</h2>
+            <p class="text-muted small mb-4" style="font-size: 0.875rem;">
+                ★业务说明：每格是课时数。带「¥」为已支付，不带为未支付；预支付行粉色加粗，按月支付显示「⭕️」，课时结算显示未上课的预支付节数。
+            </p>
+            <hr/>
+            <!-- 检索部 -->
+            <form action="#" th:action="@{/kn_annual_bill/search}" method="get">
+                <div class="form-row">
+                    <div class="form-group col-md-3" style="margin-bottom: 20px;">
+                        <label for="annualbillyear">统计年度</label>
+                        <select class="form-control" id="annualbillyear" name="year">
+                            <option th:each="year : ${knyearlist}"
+                                    th:value="${year}"
+                                    th:text="${year}"
+                                    th:selected="${year == selectedyear}"></option>
+                        </select>
+                    </div>
+                    <div class="form-group col-md-3 d-flex align-items-end" style="margin-bottom: 20px;">
+                        <button type="submit" class="btn btn-primary">检索</button>
+                    </div>
+                </div>
+            </form>
+
+            <p th:if="${#lists.isEmpty(infoList)}">该年度没有账单数据</p>
+
+            <!-- 每个学生一张卡片 -->
+            <div class="card mb-4" th:each="stu : ${infoList}">
+                <div class="card-header font-weight-bold" th:text="${stu.stuName}"></div>
+                <div class="card-body">
+                    <!-- 每个科目一张表 -->
+                    <div th:each="sub : ${stu.subjects}" class="mb-3">
+                        <h6 th:text="${sub.subjectName + '（' + (sub.payStyle == 1 ? '按月支付' : '课时结算') + '）'}"></h6>
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-sm bill-table"
+                                   th:classappend="${sub.payStyle == 1} ? 'pay-monthly' : 'theme-green'">
+                                <thead>
+                                <tr>
+                                    <th class="row-name"></th>
+                                    <th th:each="m : ${#numbers.sequence(1, 12)}" th:text="${m} + '月'"></th>
+                                    <th>合计</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr th:each="row : ${sub.rows}"
+                                    th:classappend="${row.rowName == '计划课' ? 'row-plan'
+                                                    : (row.rowName == '课结算' ? 'row-settle'
+                                                    : (row.rowName == '预支付' ? 'row-advc'
+                                                    : (row.rowName == '坏账' ? 'row-bad' : 'row-extra')))}">
+                                    <td class="row-name" th:text="${row.rowName}"></td>
+                                    <td th:each="cell : ${row.cells}" th:text="${cell}"></td>
+                                    <td th:text="${row.total}"></td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+<!--Bootstrap core JavaScrip
+=============================-->
+<script type="text/javascript" th:src="@{/webjars/jquery/3.5.1/jquery.slim.min.js}"></script>
+<script type="text/javascript" th:src="@{/webjars/popper.js/1.16.0/umd/popper.min.js}"></script>
+<script type="text/javascript" th:src="@{/webjars/bootstrap/4.5.0/js/bootstrap.min.js}"></script>
+<script>
+    // 按月支付的表按出现顺序蓝、橙交替（只数按月支付的表）
+    document.querySelectorAll('table.pay-monthly').forEach(function (t, i) {
+        t.classList.add(i % 2 === 0 ? 'theme-blue' : 'theme-orange');
+    });
+</script>
+</body>
+</html>

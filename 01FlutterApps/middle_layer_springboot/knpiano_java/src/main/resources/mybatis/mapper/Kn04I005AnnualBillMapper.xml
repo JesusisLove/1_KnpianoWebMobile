@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- [年度账单明细] 2026-11-28 -->
+<mapper namespace="com.liu.springboot04web.dao.Kn04I005AnnualBillDao">
+
+    <!-- 已签到的课（含空月课费）
+         课费关联视图没有签到日期，所以 LEFT JOIN 课程视图取 scanqr_date。
+         空月课费的 lesson_id 是临时课ID，在课程视图里找不到（l.lesson_id IS NULL），单独放行。 -->
+    <select id="getSignedLsnList" resultType="com.liu.springboot04web.bean.Kn04I005AnnualBillBean">
+        SELECT
+            f.stu_id,
+            f.stu_name,
+            f.subject_id,
+            f.subject_name,
+            f.pay_style,
+            CAST(SUBSTRING(f.lsn_month, 6, 2) AS UNSIGNED) AS lsn_mon,
+            CASE
+                WHEN l.lesson_id IS NULL                       THEN 'PLAN'    -- 空月课费
+                WHEN f.lesson_type = 1                         THEN 'PLAN'    -- 月计划（含加课换正课）
+                WHEN f.lesson_type = 2 AND f.lsn_count &lt; 1.0 THEN 'PIECE'   -- 月加课的零碎课
+                WHEN f.lesson_type = 2                         THEN 'EXTRA'   -- 加时课
+                WHEN f.lesson_type = 0 AND f.lsn_count &lt; 1.0 THEN 'PIECE'   -- 课结算的零碎课
+                ELSE                                                'SETTLE'  -- 课结算
+            END AS row_type,
+            f.own_flg,
+            f.bad_debt_flg,
+            SUM(f.lsn_count) AS lsn_count
+        FROM v_info_lesson_fee_connect_lsn_and_extraToScheDataCorrect f
+        LEFT JOIN v_info_lesson_and_extraToScheDataCorrect l
+               ON l.lesson_id = f.lesson_id
+        WHERE SUBSTRING(f.lsn_month, 1, 4) = #{year}
+          AND (l.scanqr_date IS NOT NULL      -- 已签到
+               OR l.lesson_id IS NULL)        -- 空月课费
+        GROUP BY f.stu_id, f.stu_name, f.subject_id, f.subject_name, f.pay_style,
+                 lsn_mon, row_type, f.own_flg, f.bad_debt_flg
+        ORDER BY f.stu_name, f.subject_id, lsn_mon
+    </select>
+
+    <!-- 预支付：课费已付、还没签到的课
+         INNER JOIN 课程视图，空月课费不会进来。
+         按课时预支付的A、B模式，按月预支付建的课，都满足这个条件。 -->
+    <select id="getAdvcUnsignedLsnList" resultType="com.liu.springboot04web.bean.Kn04I005AnnualBillBean">
+        SELECT
+            f.stu_id,
+            f.stu_name,
+            f.subject_id,
+            f.subject_name,
+            f.pay_style,
+            CAST(SUBSTRING(f.lsn_month, 6, 2) AS UNSIGNED) AS lsn_mon,
+            SUM(f.lsn_count) AS lsn_count
+        FROM v_info_lesson_fee_connect_lsn_and_extraToScheDataCorrect f
+        INNER JOIN v_info_lesson_and_extraToScheDataCorrect l
+                ON l.lesson_id = f.lesson_id
+        WHERE SUBSTRING(f.lsn_month, 1, 4) = #{year}
+          AND f.own_flg = 1               -- 课费已付
+          AND l.scanqr_date IS NULL       -- 还没签到
+        GROUP BY f.stu_id, f.stu_name, f.subject_id, f.subject_name, f.pay_style, lsn_mon
+        ORDER BY f.stu_name, f.subject_id, lsn_mon
+    </select>
+</mapper>

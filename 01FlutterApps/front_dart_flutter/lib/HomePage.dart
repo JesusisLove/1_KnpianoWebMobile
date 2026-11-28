@@ -12,6 +12,7 @@ import '02LsnFeeMngmnt/Kn02F002AdvcPayStuListPage.dart';
 import '03StuDocMngmnt/3bankBasic/kn03D003Bnk_list.dart';
 import '03StuDocMngmnt/4stuDoc/kn03D004StuDoc_list.dart';
 import '04IntegratMngmnt/Kn04I003LsnCounting.dart';
+import '04IntegratMngmnt/Kn04I005AnnualBill.dart'; // [年度账单明细] 2026-11-28
 import '04IntegratMngmnt/SubSubjectOfStudentsListBySubject.dart';
 import '04IntegratMngmnt/3SuspensionOfLesson/StudentLeaveListPage.dart';
 import '05SettingMngmnt/5BatchArrangeLessonManual/Kn05S002WeekCalculatorSchedual.dart';
@@ -709,7 +710,17 @@ class HomePageState extends State<HomePage> {
             'icon': Icons.receipt_long,
             'text': "年度账单明细",
             'description': "年度财务报表",
-            'onPressed': () {},
+            // [年度账单明细] 2026-11-28
+            'onPressed': () {
+              Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) => Kn04I005AnnualBill(
+                            knBgColor: summaryColor,
+                            knFontColor: Colors.white,
+                            pagePath: "综合管理",
+                          )));
+            },
           },
         ];
         // [Flutter页面主题改造] 2026-01-17 使用主题系统颜色

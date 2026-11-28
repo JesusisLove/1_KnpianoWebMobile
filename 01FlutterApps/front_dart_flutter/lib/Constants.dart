@@ -259,6 +259,9 @@ class Constants {
 
   static const String intergLsnCountingSearch =
       '/liu/mb_kn_lsn_counting_search';
+
+// [年度账单明细] 2026-11-28 年度账单明细（/{year}）
+  static const String intergAnnualBill = '/liu/mb_kn_annual_bill';
 //.......设置................................................................................
 // 设置管理菜单画面，点击“固定排课设置”按钮的url请求
   static const String fixedLsnInfoView = '/liu/mb_kn_fixlsn_001_all';
