@@ -56,6 +56,13 @@ BEGIN
     DECLARE v_existing_lesson_id VARCHAR(50);
     DECLARE v_existing_fee_id VARCHAR(50);
 
+    /* 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：每节课自己的子科目、单价、课时分钟（来自 Preview 结果） */
+    DECLARE v_row_sub_id VARCHAR(32);
+    DECLARE v_row_price DECIMAL(10,2);
+    DECLARE v_row_minutes INT;
+    DECLARE v_row_price_str VARCHAR(32);
+    DECLARE v_row_minutes_str VARCHAR(32);
+
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         GET DIAGNOSTICS CONDITION 1
@@ -94,6 +101,29 @@ BEGIN
         IF v_existing_lesson_id = 'null' THEN SET v_existing_lesson_id = NULL; END IF;
         IF v_existing_fee_id = 'null' THEN SET v_existing_fee_id = NULL; END IF;
 
+        /* 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价 修正开始
+           原因：原来 N 节课全部用参数传进来的同一个子科目、单价、课时分钟（画面上选的那一个）。
+                 N 节课跨了档案钢琴级别价格区间时，后面区间的课也按旧价格、旧子科目记账。
+                 改为：用 Preview 结果里每节课自己的值（Preview 已按排课日期所在的档案钢琴级别价格区间取好）。
+                 JSON 里没有这些值时（旧版本手机端），仍用参数的值。 */
+        SET v_row_sub_id = JSON_UNQUOTE(JSON_EXTRACT(p_preview_json, CONCAT('$[', v_idx, '].subjectSubId')));
+        SET v_row_price_str = JSON_UNQUOTE(JSON_EXTRACT(p_preview_json, CONCAT('$[', v_idx, '].subjectPrice')));
+        SET v_row_minutes_str = JSON_UNQUOTE(JSON_EXTRACT(p_preview_json, CONCAT('$[', v_idx, '].minutesPerLsn')));
+        IF v_row_sub_id IS NULL OR v_row_sub_id = 'null' OR v_row_sub_id = '' THEN SET v_row_sub_id = p_subject_sub_id; END IF;
+        IF v_row_price_str IS NULL OR v_row_price_str = 'null' OR v_row_price_str = '' THEN
+            SET v_row_price = p_subject_price;
+        ELSE
+            SET v_row_price = CAST(v_row_price_str AS DECIMAL(10,2));
+        END IF;
+        IF v_row_minutes_str IS NULL OR v_row_minutes_str = 'null' OR v_row_minutes_str = '' THEN
+            SET v_row_minutes = p_minutes_per_lsn;
+        ELSE
+            SET v_row_minutes = CAST(v_row_minutes_str AS UNSIGNED);
+        END IF;
+        IF v_row_price <= 0 THEN SET v_row_price = p_subject_price; END IF;
+        IF v_row_minutes <= 0 THEN SET v_row_minutes = p_minutes_per_lsn; END IF;
+        /* 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价 修正结束 */
+
         SET v_lsn_month = DATE_FORMAT(v_schedual_date, '%Y-%m');
         SET v_processed_count = v_processed_count + 1;
 
@@ -112,8 +142,11 @@ BEGIN
                 lesson_id, stu_id, subject_id, subject_sub_id,
                 class_duration, lesson_type, schedual_type, schedual_date
             ) VALUES (
-                v_lesson_id, p_stu_id, p_subject_id, p_subject_sub_id,
-                p_minutes_per_lsn, p_lesson_type, 0, v_schedual_date
+                -- 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：子科目、课时分钟改用这节课自己的值（原因见循环开头）
+                -- v_lesson_id, p_stu_id, p_subject_id, p_subject_sub_id,
+                -- p_minutes_per_lsn, p_lesson_type, 0, v_schedual_date
+                v_lesson_id, p_stu_id, p_subject_id, v_row_sub_id,
+                v_row_minutes, p_lesson_type, 0, v_schedual_date
             );
 
             -- A-2: 新建fee
@@ -121,7 +154,9 @@ BEGIN
             INSERT INTO t_info_lesson_fee (
                 lsn_fee_id, lesson_id, pay_style, lsn_fee, lsn_month, own_flg
             ) VALUES (
-                v_lsn_fee_id, v_lesson_id, 0, p_subject_price, v_lsn_month, 1
+                -- 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：单价改用这节课自己的值（原因见循环开头）
+                -- v_lsn_fee_id, v_lesson_id, 0, p_subject_price, v_lsn_month, 1
+                v_lsn_fee_id, v_lesson_id, 0, v_row_price, v_lsn_month, 1
             );
 
             -- A-3: 新建pay
@@ -129,7 +164,9 @@ BEGIN
             INSERT INTO t_info_lesson_pay (
                 lsn_pay_id, lsn_fee_id, lsn_pay, bank_id, pay_month, pay_date
             ) VALUES (
-                v_lsn_pay_id, v_lsn_fee_id, p_subject_price, p_bank_id, v_lsn_month, CURDATE()
+                -- 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：单价改用这节课自己的值（原因见循环开头）
+                -- v_lsn_pay_id, v_lsn_fee_id, p_subject_price, p_bank_id, v_lsn_month, CURDATE()
+                v_lsn_pay_id, v_lsn_fee_id, v_row_price, p_bank_id, v_lsn_month, CURDATE()
             );
 
             -- A-4: 新建advc_pay（仅A模式记录到预支付关联表）
@@ -150,7 +187,9 @@ BEGIN
             INSERT INTO t_info_lesson_fee (
                 lsn_fee_id, lesson_id, pay_style, lsn_fee, lsn_month, own_flg
             ) VALUES (
-                v_lsn_fee_id, v_lesson_id, 0, p_subject_price, v_lsn_month, 1
+                -- 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：单价改用这节课自己的值（原因见循环开头）
+                -- v_lsn_fee_id, v_lesson_id, 0, p_subject_price, v_lsn_month, 1
+                v_lsn_fee_id, v_lesson_id, 0, v_row_price, v_lsn_month, 1
             );
 
             -- B-2: 新建pay
@@ -158,7 +197,9 @@ BEGIN
             INSERT INTO t_info_lesson_pay (
                 lsn_pay_id, lsn_fee_id, lsn_pay, bank_id, pay_month, pay_date
             ) VALUES (
-                v_lsn_pay_id, v_lsn_fee_id, p_subject_price, p_bank_id, v_lsn_month, CURDATE()
+                -- 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：单价改用这节课自己的值（原因见循环开头）
+                -- v_lsn_pay_id, v_lsn_fee_id, p_subject_price, p_bank_id, v_lsn_month, CURDATE()
+                v_lsn_pay_id, v_lsn_fee_id, v_row_price, p_bank_id, v_lsn_month, CURDATE()
             );
 
             SET v_step_result = CONCAT('B模式完成 复用lesson:', v_lesson_id);
@@ -173,7 +214,9 @@ BEGIN
             INSERT INTO t_info_lesson_pay (
                 lsn_pay_id, lsn_fee_id, lsn_pay, bank_id, pay_month, pay_date
             ) VALUES (
-                v_lsn_pay_id, v_lsn_fee_id, p_subject_price, p_bank_id, v_lsn_month, CURDATE()
+                -- 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：单价改用这节课自己的值（原因见循环开头）
+                -- v_lsn_pay_id, v_lsn_fee_id, p_subject_price, p_bank_id, v_lsn_month, CURDATE()
+                v_lsn_pay_id, v_lsn_fee_id, v_row_price, p_bank_id, v_lsn_month, CURDATE()
             );
 
             -- C-2: 更新fee的own_flg为已支付（关键步骤！）

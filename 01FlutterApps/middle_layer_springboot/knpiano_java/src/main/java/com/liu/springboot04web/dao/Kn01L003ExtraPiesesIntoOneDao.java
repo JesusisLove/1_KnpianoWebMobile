@@ -32,6 +32,9 @@ public class Kn01L003ExtraPiesesIntoOneDao {
     private Kn02F002FeeDao kn02F002FeeDao;
     @Autowired
     private Kn02F004PayDao kn02f004PayDao;
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加：子科目纠正与单节签到共用同一个判断 */
+    @Autowired
+    private Kn01L002LsnDao kn01L002LsnDao;
     
     
     // 画面初期化，检索
@@ -84,11 +87,30 @@ public class Kn01L003ExtraPiesesIntoOneDao {
     }
 
     // 像计划课签到一样走签到的业务流程
-    public void excuteSign(Kn01L002LsnBean knLsn001Bean) {
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正开始 */
+    // 原因：签到时要按排课日期纠正课程表的子科目，并把纠正结果告诉用户，所以返回值由 void 改为 String。
+    //       返回值：子科目被纠正时为结果报告（含理由），没有纠正时为 null。
+    // public void excuteSign(Kn01L002LsnBean knLsn001Bean) {
+    //
+    //     addNewLsnFee(knLsn001Bean);
+    //
+    // }
+    public String excuteSign(Kn01L002LsnBean knLsn001Bean) {
+        // 按排课日期找到这节课所在的档案钢琴级别价格区间，子科目不一致时纠正（判断逻辑与单节签到共用）
+        String correctMessage = kn01L002LsnDao.correctSubjectSubIdBySchedualDate(knLsn001Bean);
+        if (correctMessage != null) {
+            // 拼成的整课已经登录到课程表，这里只更新它的子科目
+            Kn01L002LsnBean updateBean = new Kn01L002LsnBean();
+            updateBean.setLessonId(knLsn001Bean.getLessonId());
+            updateBean.setSubjectSubId(knLsn001Bean.getSubjectSubId());
+            knLsn001Mapper.updateInfo(updateBean);
+        }
 
         addNewLsnFee(knLsn001Bean);
 
+        return correctMessage;
     }
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正结束 */
 
     // 将该签到课程新规登录到《课费管理表》里
     private void addNewLsnFee(Kn01L002LsnBean knLsn001Bean) {
@@ -101,9 +123,16 @@ public class Kn01L003ExtraPiesesIntoOneDao {
 
 
     private Kn02F002FeeBean setLsnFeeBean(Kn01L002LsnBean knLsn001Bean) {
-        // 取得该生最新的档案记录信息
-        Kn03D004StuDocBean stuDocBean = knStuDoc001Dao.getLsnPrice(knLsn001Bean.getStuId(), knLsn001Bean.getSubjectId(),
-                knLsn001Bean.getSubjectSubId());
+        /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正开始 */
+        // 原因：原来按「学生+科目+子科目」取这个子科目最新的档案，不看排课日期。
+        //       应按排课日期所在的档案钢琴级别价格区间取价格（与单节签到 Kn01L002LsnDao 相同）。
+        // // 取得该生最新的档案记录信息
+        // Kn03D004StuDocBean stuDocBean = knStuDoc001Dao.getLsnPrice(knLsn001Bean.getStuId(), knLsn001Bean.getSubjectId(),
+        //         knLsn001Bean.getSubjectSubId());
+        // 按排课日期取得这节课所在的档案钢琴级别价格区间的档案
+        Kn03D004StuDocBean stuDocBean = knStuDoc001Dao.getLsnPriceBySchedualDate(knLsn001Bean.getStuId(),
+                knLsn001Bean.getSubjectId(), knLsn001Bean.getSchedualDate());
+        /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正结束 */
 
         Kn02F002FeeBean bean = new Kn02F002FeeBean();
         bean.setStuId(knLsn001Bean.getStuId());

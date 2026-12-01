@@ -154,4 +154,18 @@
         LIMIT 1;
     </select>
 
+    <!-- 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加开始
+         按排课日期取得这节课所在的档案钢琴级别价格区间的档案：调整日期 ≤ 排课日期的最新一条。
+         条件不用课程表的子科目（课程表的子科目可能是错的），子科目和价格都从这条档案得到。 -->
+    <select id="getLsnPriceBySchedualDate" resultType="com.liu.springboot04web.bean.Kn03D004StuDocBean">
+        SELECT subject_sub_id, subject_sub_name, pay_style, adjusted_date, minutes_per_lsn, lesson_fee, lesson_fee_adjusted
+          FROM v_info_student_document
+         WHERE stu_id = #{stuId}
+           AND subject_id = #{subjectId}
+           AND adjusted_date &lt;= DATE(#{schedualDate})
+         ORDER BY adjusted_date DESC
+        LIMIT 1;
+    </select>
+    <!-- 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加结束 -->
+
 </mapper>

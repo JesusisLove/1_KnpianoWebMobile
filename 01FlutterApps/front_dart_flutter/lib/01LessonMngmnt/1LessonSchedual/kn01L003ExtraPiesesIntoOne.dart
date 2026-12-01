@@ -549,6 +549,11 @@ class _Kn01L003ExtraPiesesIntoOneState
         if (mounted) {
           KnDialog.showSnackBar(context, KnMsg.i.snackLessonConvertSuccess,
               type: KnSnackType.info, bgColor: widget.knBgColor);
+          // 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加：签到时子科目被纠正的话，后台返回结果报告（含理由）；没有纠正时返回 "sucessd"
+          if (responseBody.isNotEmpty && responseBody != 'sucessd') {
+            KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+                KnMsg.i.titleSignInResult, responseBody);
+          }
         }
       } else {
         throw Exception(responseBody);

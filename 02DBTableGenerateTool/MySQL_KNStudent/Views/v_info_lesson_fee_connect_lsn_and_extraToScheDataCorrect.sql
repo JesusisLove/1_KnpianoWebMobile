@@ -40,7 +40,21 @@ VIEW v_info_lesson_fee_connect_lsn_and_extraToScheDataCorrect AS
                     ELSE doc.lesson_fee 
                  END
         END) AS subject_price,
+        /* 2026-11-16 BUG-20261116 月加课、课结算的入账金额改为按档案单价计算 修正开始
+           原因：月计划课的入账金额按档案单价算，月加课、课结算却按课费表的单价算，来源不一致。
+                 课费表写错时，入账金额跟着错，学费异常数据监视发现不了。
+                 改为：月加课、课结算也按档案单价（排课日期所在的档案钢琴级别价格区间）计算。
+                 月计划课（含加课换正课）仍用课费表的单价：第5节课费为0等月计划的规则写在课费表里，不能改。
         (fee.lsn_fee * (lsn.class_duration / doc.minutes_per_lsn)) AS lsn_fee, -- 这是学生实际上课的费用值，不是学费的值
+        */
+        ((CASE
+            WHEN (lsn.lesson_type = 1) THEN fee.lsn_fee
+            ELSE CASE
+                    WHEN (doc.lesson_fee_adjusted > 0) THEN doc.lesson_fee_adjusted
+                    ELSE doc.lesson_fee
+                 END
+        END) * (lsn.class_duration / doc.minutes_per_lsn)) AS lsn_fee, -- 这是学生实际上课的费用值，不是学费的值
+        /* 2026-11-16 BUG-20261116 月加课、课结算的入账金额改为按档案单价计算 修正结束 */
         fee.lsn_month AS lsn_month,
         fee.own_flg AS own_flg,
         fee.del_flg AS del_flg,

@@ -18,6 +18,7 @@ abstract class KnMessagesBase {
   String get titleInputError;           // 输入错误
   String get titleOperationError;       // 操作异常
   String get titleSignInConfirm;        // 执行签到确认
+  String get titleSignInResult;         // 签到结果（2026-11-16 BUG-20261116 追加：子科目被纠正时的结果报告）
   String get titleUndoConfirm;          // 撤销确认
   String get titleDeleteConfirm;        // 删除确认
   String get titleCancelReschedule;     // 取消调课确认

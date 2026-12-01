@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -87,8 +88,15 @@ public class Kn01L002LsnDao {
     }
 
     // 执行签到
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正开始 */
+    // 原因：签到时要按排课日期纠正课程表的子科目，并把纠正结果告诉用户，所以返回值由 void 改为 String。
+    //       返回值：子科目被纠正时为结果报告（含理由），没有纠正时为 null。
+    // @Transactional
+    // public void excuteSign(Kn01L002LsnBean knLsn001Bean) {
     @Transactional
-    public void excuteSign(Kn01L002LsnBean knLsn001Bean) {
+    public String excuteSign(Kn01L002LsnBean knLsn001Bean) {
+        String correctMessage = null;
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正结束 */
         // 检查该课程是否是有效的课程
         if (checkThisLsn(knLsn001Bean)) {
 
@@ -96,7 +104,12 @@ public class Kn01L002LsnDao {
             if (knLsn001Bean.getLessonType() == 1) {
                 correctLessonTypeIfOverLimit_43(knLsn001Bean);
             }
-            
+
+            /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加开始 */
+            // 按排课日期找到这节课所在的档案钢琴级别价格区间，课程表的子科目不一致时自动纠正（下面的 save 会一起更新）
+            correctMessage = correctSubjectSubIdBySchedualDate(knLsn001Bean);
+            /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加结束 */
+
             // 进行签到登记：对knLsn001Bean里的上课日期执行数据库表的更新操作
             // 签到日期的yyyy/mm/dd，必须和计划课日期或者调课日期的yyyy/mm/dd一致。不一致的情况下，web端（后台维护）放开让其继续执行，手机端则需要check，不能执行，需要通知后台管理人员在web（后台维护）平台替用户执行。
             Date scanQRDate = knLsn001Bean.getLsnAdjustedDate() == null ? knLsn001Bean.getSchedualDate()
@@ -116,12 +129,55 @@ public class Kn01L002LsnDao {
 
                 // 对课费表不做任何操作（月计划课程在课费预支付表里存在的话，不能再往课费表里执行插入操作）。
                 // 重复的lesson_id会导致主键冲突的数据库错误。
+            /* 2026-11-16 BUG-20261116 按课时预支付（模式A）的课签到时不再写课费，撤销签到时不删课费 修正开始 */
+            // 原因：按课时预支付（模式A）的课结算课，预支付时已经写好了课费（已支付）。
+            //       原来只有月计划课会跳过写课费，课结算课签到时会用新的课费ID再写一条（未支付），同一节课出现两条课费。
+            //       是不是预支付的课只看预支付表；月计划和课结算的预支付业务不同，所以单独设一个分支，月计划分支不动。
+            } else if (knLsn001Bean.getLessonType() == 0 && advcPaidBean != null) {
+                // 课结算的预支付课（模式A）：课费已在预支付时写好，对课费表不做任何操作。
+            /* 2026-11-16 BUG-20261116 按课时预支付（模式A）的课签到时不再写课费，撤销签到时不删课费 修正结束 */
             } else {
                 // 对签到的课程执行课费计算
                 addNewLsnFee(knLsn001Bean);
             }
         }
+        /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加开始 */
+        return correctMessage;
+        /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加结束 */
     }
+
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加开始 */
+    /**
+     * 按排课日期找到这节课所在的档案钢琴级别价格区间，课程表的子科目和它不一致时，自动纠正 bean 的子科目。
+     * 一节课属于哪个区间只看排课日期（调过课的课也看排课日期），区间唯一，所以不需要用户确认，但要把结果告诉用户。
+     * 本方法只改 bean，不更新数据库（由调用方更新）。碎课拼成整课（Kn01L003ExtraPiesesIntoOneDao）也调用本方法。
+     *
+     * @return 子科目被纠正时为结果报告（含理由），没有纠正时为 null
+     */
+    public String correctSubjectSubIdBySchedualDate(Kn01L002LsnBean knLsn001Bean) {
+        Kn03D004StuDocBean stuDocBean = knStuDoc001Dao.getLsnPriceBySchedualDate(knLsn001Bean.getStuId(),
+                knLsn001Bean.getSubjectId(), knLsn001Bean.getSchedualDate());
+        if (stuDocBean == null || stuDocBean.getSubjectSubId().equals(knLsn001Bean.getSubjectSubId())) {
+            return null;
+        }
+
+        String oldSubName = knLsn001Bean.getSubjectSubName() != null ? knLsn001Bean.getSubjectSubName()
+                : knLsn001Bean.getSubjectSubId();
+        String newSubName = stuDocBean.getSubjectSubName();
+        float price = stuDocBean.getLessonFeeAdjusted() > 0 ? stuDocBean.getLessonFeeAdjusted() : stuDocBean.getLessonFee();
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd");
+        String schedualDate = fmt.format(knLsn001Bean.getSchedualDate());
+        String stuName = knLsn001Bean.getStuName() != null ? "【" + knLsn001Bean.getStuName() + "】" : "";
+
+        // 纠正课程的子科目（课程表的更新由调用方执行）
+        knLsn001Bean.setSubjectSubId(stuDocBean.getSubjectSubId());
+        knLsn001Bean.setSubjectSubName(newSubName);
+
+        return stuName + schedualDate + " 的课：子科目已从「" + oldSubName + "」改为「" + newSubName + "」。"
+                + "理由：排课日期 " + schedualDate + " 属于「" + newSubName + "」的档案钢琴级别价格区间（"
+                + fmt.format(stuDocBean.getAdjustedDate()) + " 起），课费按「" + newSubName + "」" + price + " 计算。";
+    }
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加结束 */
 
     // 撤销签到
     @Transactional
@@ -183,9 +239,16 @@ public class Kn01L002LsnDao {
     }
 
     private Kn02F002FeeBean setLsnFeeBean(Kn01L002LsnBean knLsn001Bean) {
-        // 取得该生最新的档案记录信息
-        Kn03D004StuDocBean stuDocBean = knStuDoc001Dao.getLsnPrice(knLsn001Bean.getStuId(), knLsn001Bean.getSubjectId(),
-                knLsn001Bean.getSubjectSubId());
+        /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正开始 */
+        // 原因：原来按「学生+科目+子科目」取这个子科目最新的档案，不看排课日期。
+        //       同一子科目调价后，再给调价前月份的课签到，会取到新价格（应按排课日期所在的档案钢琴级别价格区间取）。
+        // // 取得该生最新的档案记录信息
+        // Kn03D004StuDocBean stuDocBean = knStuDoc001Dao.getLsnPrice(knLsn001Bean.getStuId(), knLsn001Bean.getSubjectId(),
+        //         knLsn001Bean.getSubjectSubId());
+        // 按排课日期取得这节课所在的档案钢琴级别价格区间的档案
+        Kn03D004StuDocBean stuDocBean = knStuDoc001Dao.getLsnPriceBySchedualDate(knLsn001Bean.getStuId(),
+                knLsn001Bean.getSubjectId(), knLsn001Bean.getSchedualDate());
+        /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正结束 */
 
         Kn02F002FeeBean bean = new Kn02F002FeeBean();
         bean.setStuId(knLsn001Bean.getStuId());
@@ -252,6 +315,13 @@ public class Kn01L002LsnDao {
 
             // 因为课费预支付操作就有了《课程表》与《课费表》直接有外建约束的数据完整性，，此处不能执行课费表的删除操作。
             // 对《课费表》当日的课费记录不做删除处理
+        /* 2026-11-16 BUG-20261116 按课时预支付（模式A）的课签到时不再写课费，撤销签到时不删课费 修正开始 */
+        // 原因：按课时预支付（模式A）的课结算课，课费是预支付时写的（已支付），不是签到时写的。
+        //       原来撤销签到会把这条课费物理删除，支付记录就对不上任何课。
+        //       撤销签到只撤销签到日期（excuteUndo 的 restoreSignedLsn 已做），回到预支付刚做完的状态。
+        } else if (knLsn001Bean.getLessonType() == 0 && advcPaidBean != null) {
+            // 课结算的预支付课（模式A）：课费不删除。
+        /* 2026-11-16 BUG-20261116 按课时预支付（模式A）的课签到时不再写课费，撤销签到时不删课费 修正结束 */
         } else {
             // 对《课费表》当日的课费记录做删除处理
             kn02F002FeeDao.delete(feeBean.getLsnFeeId(), feeBean.getLessonId());

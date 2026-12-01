@@ -75,13 +75,24 @@ public class Kn01L002LsnController4Mobile {
     }
 
     // 课程表一览】画面にて、签到ボタンを押下
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正开始 */
+    // 原因：签到时子科目被纠正的话，要把结果报告（含理由）返回给手机端显示，返回值由 void 改为 ResponseEntity<String>。
+    //       返回内容：子科目被纠正时为报告内容，没有纠正时为空字符串。
+    // @GetMapping("/mb_kn_lsn_001_lsn_sign/{id}")
+    // public void lessonSign(@PathVariable("id") String id) {
+    //     // 拿到该课程信息
+    //     Kn01L002LsnBean knLsn001Bean = kn01L002LsnDao.getInfoById(id);
+    //     kn01L002LsnDao.excuteSign(knLsn001Bean);
+    //     // return ResponseEntity.ok("Ok");
+    // }
     @GetMapping("/mb_kn_lsn_001_lsn_sign/{id}")
-    public void lessonSign(@PathVariable("id") String id) {
+    public ResponseEntity<String> lessonSign(@PathVariable("id") String id) {
         // 拿到该课程信息
         Kn01L002LsnBean knLsn001Bean = kn01L002LsnDao.getInfoById(id);
-        kn01L002LsnDao.excuteSign(knLsn001Bean);
-        // return ResponseEntity.ok("Ok");
+        String signResultMessage = kn01L002LsnDao.excuteSign(knLsn001Bean);
+        return ResponseEntity.ok(signResultMessage == null ? "" : signResultMessage);
     }
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正结束 */
 
     // 课程表一览】画面にて、撤销ボタンを押下
     @GetMapping("/mb_kn_lsn_001_lsn_undo/{id}")

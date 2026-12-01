@@ -1097,11 +1097,22 @@
         // 签到
         document.getElementById('btnLsnSign').addEventListener('click', function () {
             var lessonId = _currentDetailLessonId;
-            $.get(CTX + '/kn_lsn_001_lsn_sign/' + lessonId)
-                .done(function () {
+            /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正开始 */
+            // 原因：签到时子科目被纠正的话，要显示结果报告（含理由）。原来的签到接口返回重定向，取不到报告，改用 AJAX 专用接口。
+            // $.get(CTX + '/kn_lsn_001_lsn_sign/' + lessonId)
+            //     .done(function () {
+            //         $('#lsnDetailModal').modal('hide');
+            //         loadWeekData(currentWeekMonday);
+            //     })
+            $.get(CTX + '/kn_lsn_001_lsn_sign_ajax/' + lessonId)
+                .done(function (signResultMessage) {
                     $('#lsnDetailModal').modal('hide');
                     loadWeekData(currentWeekMonday);
+                    if (signResultMessage) {
+                        alert(signResultMessage);
+                    }
                 })
+            /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正结束 */
                 .fail(function () {
                     document.getElementById('lsnDetailError').textContent = '签到失败，请重试。';
                     document.getElementById('lsnDetailError').style.display = '';

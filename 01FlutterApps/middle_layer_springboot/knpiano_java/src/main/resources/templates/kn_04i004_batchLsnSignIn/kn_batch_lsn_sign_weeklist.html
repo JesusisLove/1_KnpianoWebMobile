@@ -205,6 +205,10 @@
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_stu_lsn_sign_link_active')}"></div>
             <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
                 <h2 class="mt-4 mb-2">课程批量签到处理</h2>
+                <!-- 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加：批量签到时子科目被纠正的结果报告 -->
+                <div th:if="${signResultMessages}" class="alert alert-info mt-2" role="alert">
+                    <p class="mb-1" th:each="signResultMessage : ${signResultMessages}" th:text="${signResultMessage}"></p>
+                </div>
                 <div class="card">
                     <div class="card-header" id="businessDescriptionHeader">
                         <h5 class="mb-0">

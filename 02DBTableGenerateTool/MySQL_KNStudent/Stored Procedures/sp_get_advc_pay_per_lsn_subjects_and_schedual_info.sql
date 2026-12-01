@@ -52,6 +52,12 @@ BEGIN
     DECLARE v_subject_price DECIMAL(10,2);
     DECLARE v_minutes_per_lsn INT;
 
+    /* 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：每节课按自己的排课日期取的档案信息 */
+    DECLARE v_row_sub_id VARCHAR(32);
+    DECLARE v_row_sub_name VARCHAR(100);
+    DECLARE v_row_price DECIMAL(10,2);
+    DECLARE v_row_minutes INT;
+
     -- ============================
     -- 1. 获取固定排课信息
     -- ============================
@@ -156,7 +162,10 @@ BEGIN
                 FROM t_info_lesson
                 WHERE stu_id = p_stuId
                   AND subject_id = p_subjectId
-                  AND subject_sub_id = p_subjectSubId
+                  -- 2026-11-17 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：去掉子科目条件，只按 学生 + 科目 + 日期 找既存课程。
+                  -- 原因：p_subjectSubId 是画面下拉框的子科目（档案里最高的级别）。要预支付的课落在
+                  --       更早的档案钢琴级别价格区间时，既存课程的子科目和它不同，会找不到，被错判成模式 A，同一天多建一节课。
+                  -- AND subject_sub_id = p_subjectSubId
                   AND schedual_date >= v_next_fixed_date
                   AND del_flg = 0
                   AND NOT (
@@ -201,7 +210,8 @@ BEGIN
                     FROM t_info_lesson
                     WHERE stu_id = p_stuId
                       AND subject_id = p_subjectId
-                      AND subject_sub_id = p_subjectSubId
+                      -- 2026-11-17 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：去掉子科目条件（原因见上面的游标 cur_nfix）
+                      -- AND subject_sub_id = p_subjectSubId
                       AND schedual_date = v_next_fixed_date
                       AND del_flg = 0;
 
@@ -211,7 +221,8 @@ BEGIN
                         FROM t_info_lesson
                         WHERE stu_id = p_stuId
                           AND subject_id = p_subjectId
-                          AND subject_sub_id = p_subjectSubId
+                          -- 2026-11-17 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：去掉子科目条件（原因见上面的游标 cur_nfix）
+                          -- AND subject_sub_id = p_subjectSubId
                           AND schedual_date = v_next_fixed_date
                           AND del_flg = 0
                         LIMIT 1;
@@ -283,6 +294,11 @@ BEGIN
                 IF v_mode IN ('A', 'B', 'C') THEN
                     SET v_processed_count = v_processed_count + 1;
 
+                    /* 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价 修正开始
+                       原因：原来 N 节课全部用第 2 步取到的同一个子科目和单价（看的是系统日期的最新档案）。
+                             N 节课跨了档案钢琴级别价格区间时（例：11 月到 12 月，12/1 起涨价），12 月的课也按旧价格记账。
+                             改为：每节课按自己的排课日期，取调整日期 ≤ 排课日期的最新一条档案的子科目和单价。
+                             取不到时（排课日期早于第一条档案，用户确认不会发生）仍用第 2 步的值。
                     INSERT INTO temp_preview_result VALUES (
                         p_stuId,
                         v_stu_name,
@@ -299,6 +315,48 @@ BEGIN
                         v_current_fee_id,     -- NULL if mode A or B
                         v_processed_count     -- sequence_no
                     );
+                    */
+                    SET v_row_sub_id = p_subjectSubId;
+                    SET v_row_sub_name = v_subject_sub_name;
+                    SET v_row_price = v_subject_price;
+                    SET v_row_minutes = v_minutes_per_lsn;
+
+                    -- 用单独的块包住，取不到数据时不触发外层游标的 NOT FOUND 处理（否则会把 v_nfix_done 置 1）
+                    BEGIN
+                        DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
+                        SELECT
+                            subject_sub_id,
+                            subject_sub_name,
+                            CASE WHEN lesson_fee_adjusted > 0 THEN lesson_fee_adjusted
+                                 ELSE lesson_fee
+                            END,
+                            minutes_per_lsn
+                        INTO v_row_sub_id, v_row_sub_name, v_row_price, v_row_minutes
+                        FROM v_info_student_document
+                        WHERE stu_id = p_stuId
+                          AND subject_id = p_subjectId
+                          AND adjusted_date <= DATE(v_current_date)
+                        ORDER BY adjusted_date DESC
+                        LIMIT 1;
+                    END;
+
+                    INSERT INTO temp_preview_result VALUES (
+                        p_stuId,
+                        v_stu_name,
+                        p_subjectId,
+                        v_subject_name,
+                        v_row_sub_id,
+                        v_row_sub_name,
+                        0,  -- lesson_type = 0 (按课时)
+                        v_current_date,
+                        v_row_price,
+                        v_row_minutes,
+                        v_mode,
+                        v_current_lesson_id,  -- NULL if mode A
+                        v_current_fee_id,     -- NULL if mode A or B
+                        v_processed_count     -- sequence_no
+                    );
+                    /* 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价 修正结束 */
                 END IF;
                 -- 模式D不插入结果表，不增加processed_count
 

@@ -153,13 +153,20 @@ public class Kn01L003ExtraPiesesIntoOneController4Mobile {
             }
 
             // ④ 把在②保存的新的拼凑出来的1节加课执行签到处理
+            /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正开始 */
+            // 原因：签到时子科目被纠正的话，要把结果报告（含理由）返回给手机端显示。
+            //       返回内容：子科目被纠正时为报告内容，没有纠正时仍为原来的 "sucessd"。
+            String signResultMessage = null;
             try {
-                kn01L003ExtraPiesesIntoOneDao.excuteSign(knLsn001Bean);
+                // kn01L003ExtraPiesesIntoOneDao.excuteSign(knLsn001Bean);
+                signResultMessage = kn01L003ExtraPiesesIntoOneDao.excuteSign(knLsn001Bean);
             } catch (Exception e) {
                 throw new RuntimeException("执行签到处理失败: " + e.getMessage(), e);
             }
         // 重定向回原页面
-        return ResponseEntity.ok("sucessd");
+        // return ResponseEntity.ok("sucessd");
+        return ResponseEntity.ok(signResultMessage == null ? "sucessd" : signResultMessage);
+            /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正结束 */
 
     }
 }

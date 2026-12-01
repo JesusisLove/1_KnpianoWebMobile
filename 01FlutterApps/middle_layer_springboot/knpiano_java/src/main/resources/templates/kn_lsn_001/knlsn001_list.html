@@ -500,6 +500,9 @@
                     <h2>📚 课程信息管理</h2>
                 </div>
 
+                <!-- 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加：签到时子科目被纠正的结果报告 -->
+                <div th:if="${signResultMessage}" class="alert alert-info mt-2" role="alert" th:text="${signResultMessage}"></div>
+
                 <!-- 业务说明部分 - 使用Bootstrap折叠组件 -->
                 <div class="business-description mb-4">
                     <!-- 检索部业务说明折叠组件 -->

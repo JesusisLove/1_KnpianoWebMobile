@@ -15,6 +15,7 @@ class KnMessagesCn extends KnMessagesBase {
   @override String get titleInputError           => '输入错误';
   @override String get titleOperationError       => '操作异常';
   @override String get titleSignInConfirm        => '执行签到确认';
+  @override String get titleSignInResult         => '签到结果'; // 2026-11-16 BUG-20261116 追加
   @override String get titleUndoConfirm          => '撤销确认';
   @override String get titleDeleteConfirm        => '删除确认';
   @override String get titleCancelReschedule     => '取消调课确认';

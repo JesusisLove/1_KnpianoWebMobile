@@ -1267,6 +1267,8 @@ class _CalendarPageState extends State<CalendarPage>
             setState(() {
               _fetchStudentLsn(DateFormat('yyyy-MM-dd').format(_selectedDay));
             });
+            // 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加：签到时子科目被纠正的话，显示结果报告（含理由）
+            _showSignResultIfAny(response);
           } else {
             throw Exception('Failed to sign lesson');
           }
@@ -1522,6 +1524,8 @@ class _CalendarPageState extends State<CalendarPage>
           );
           if (response.statusCode == 200) {
             _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
+            // 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加：签到时子科目被纠正的话，显示结果报告（含理由）
+            _showSignResultIfAny(response);
           } else {
             throw Exception('Failed to sign lesson');
           }
@@ -1530,6 +1534,16 @@ class _CalendarPageState extends State<CalendarPage>
         }
       },
     );
+  }
+
+  // 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加
+  // 签到接口在子科目被纠正时返回结果报告（含理由），没有纠正时返回空字符串
+  void _showSignResultIfAny(http.Response response) {
+    final String signResultMessage = utf8.decode(response.bodyBytes);
+    if (signResultMessage.isNotEmpty && mounted) {
+      KnDialog.showInfo(context, Constants.lessonThemeColor, Colors.white,
+          KnMsg.i.titleSignInResult, signResultMessage);
+    }
   }
 
   // [课程表新潮版] 2026-02-13 撤销签到（新潮版专用，刷新周数据）

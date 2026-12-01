@@ -218,7 +218,14 @@ public class Kn01L002LsnController{
         Kn01L002LsnBean knLsn001Bean = knLsn001Dao.getInfoById(id);
         
         // 执行签到
-        knLsn001Dao.excuteSign(knLsn001Bean);
+        /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正开始 */
+        // 原因：签到时子科目被纠正的话，要在画面上显示结果报告（含理由）。
+        // knLsn001Dao.excuteSign(knLsn001Bean);
+        String signResultMessage = knLsn001Dao.excuteSign(knLsn001Bean);
+        if (signResultMessage != null) {
+            redirectAttributes.addFlashAttribute("signResultMessage", signResultMessage);
+        }
+        /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正结束 */
 
         /* 2025-11-03 重定向到search方法 修正开始 */
         // return "redirect:/kn_lsn_001_all";
@@ -226,6 +233,18 @@ public class Kn01L002LsnController{
         return redirectToSrarch(session, redirectAttributes);
         /* 2025-11-03 重定向到search方法 修正结束 */
     }
+
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加开始 */
+    // 学生课程表（新潮版）用 AJAX 签到。原来调用上面的 /kn_lsn_001_lsn_sign，返回的是重定向，取不到结果报告。
+    // 这里直接返回结果报告的文字：子科目被纠正时为报告内容，没有纠正时为空字符串。
+    @GetMapping("/kn_lsn_001_lsn_sign_ajax/{lessonid}")
+    @ResponseBody
+    public String lessonSignAjax(@PathVariable("lessonid") String id) {
+        Kn01L002LsnBean knLsn001Bean = knLsn001Dao.getInfoById(id);
+        String signResultMessage = knLsn001Dao.excuteSign(knLsn001Bean);
+        return signResultMessage == null ? "" : signResultMessage;
+    }
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加结束 */
 
     // 【一覧画面明细部】撤销ボタンを押下
     @GetMapping("/kn_lsn_001_lsn_undo/{lessonid}")

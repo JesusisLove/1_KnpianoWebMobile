@@ -168,6 +168,9 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                 'subjectName': bean.subjectName,
                 'subjectSubName': bean.subjectSubName,
                 'subjectPrice': bean.subjectPrice,
+                // 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：每节课的子科目、课时分钟按自己的排课日期取，执行时要原样传回
+                'subjectSubId': bean.subjectSubId,
+                'minutesPerLsn': bean.minutesPerLsn,
                 'schedualDate': bean.schedualDate,
                 'isPast': date.isBefore(DateTime.now()),
                 'processingMode': bean.processingMode ?? 'A',
@@ -437,6 +440,12 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
         'processingMode': item['processingMode'],
         'existingLessonId': item['existingLessonId'],
         'existingFeeId': item['existingFeeId'],
+        // 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：每条记录都带上这节课自己的子科目、单价、课时分钟
+        // 原因：N 节课跨了档案钢琴级别价格区间时，各节课的子科目和单价不同，不能都用画面上选的那一个。
+        'subjectSubId': item['subjectSubId'],
+        'subjectSubName': item['subjectSubName'],
+        'subjectPrice': item['subjectPrice'],
+        'minutesPerLsn': item['minutesPerLsn'],
       };
 
       // 第一条记录添加基本信息
@@ -444,13 +453,16 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
         record['stuId'] = widget.stuId;
         record['stuName'] = widget.stuName;
         record['subjectId'] = selectedSubject!.subjectId;
-        record['subjectSubId'] = selectedSubject!.subjectSubId;
+        // 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：子科目、单价、课时分钟不再用画面上选的值覆盖第一条记录自己的值
+        // （原因同上，第一条也要按自己的排课日期所在的档案钢琴级别价格区间）
+        // record['subjectSubId'] = selectedSubject!.subjectSubId;
         record['subjectName'] = selectedSubject!.subjectName;
-        record['subjectSubName'] = selectedSubject!.subjectSubName;
-        record['classDuration'] = selectedSubject!.minutesPerLsn;
+        // record['subjectSubName'] = selectedSubject!.subjectSubName;
+        // record['classDuration'] = selectedSubject!.minutesPerLsn;
+        record['classDuration'] = item['minutesPerLsn'];
         record['lessonType'] = 0;
-        record['subjectPrice'] = selectedSubject!.subjectPrice;
-        record['minutesPerLsn'] = selectedSubject!.minutesPerLsn;
+        // record['subjectPrice'] = selectedSubject!.subjectPrice;
+        // record['minutesPerLsn'] = selectedSubject!.minutesPerLsn;
         record['bankId'] = selectedBank!;
         record['lessonCount'] = lessonCount;
       }
@@ -479,6 +491,10 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
       dismiss();
       if (response.statusCode == 200) {
         // D类：支付成功 SnackBar
+        /* 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价 修正开始
+           原因：N 节课跨了档案钢琴级别价格区间时，后端会附上多行的结果报告（含理由）。
+                 SnackBar 几秒就消失、页面 2 秒后自动关闭，用户看不完，所以有报告时改用提示框，按「确定」后再关闭页面。
+                 没有报告时（只有一行）仍按原来的方式显示。
         if (mounted) {
           KnDialog.showSnackBar(
             context,
@@ -491,6 +507,26 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
             if (mounted) Navigator.of(context).pop(true);
           });
         }
+        */
+        final String resultMessage = utf8.decode(response.bodyBytes);
+        if (mounted && resultMessage.contains('\n')) {
+          KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+              KnMsg.i.titleSubmitSuccess, resultMessage, onConfirm: () {
+            if (mounted) Navigator.of(context).pop(true);
+          });
+        } else if (mounted) {
+          KnDialog.showSnackBar(
+            context,
+            resultMessage,
+            type: KnSnackType.info,
+            bgColor: widget.knBgColor,
+            duration: const Duration(seconds: 5),
+          );
+          Future.delayed(const Duration(seconds: 2), () {
+            if (mounted) Navigator.of(context).pop(true);
+          });
+        }
+        /* 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价 修正结束 */
       } else {
         // C类：错误提示
         if (mounted) {
@@ -1093,7 +1129,9 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                                               bottom: Radius.circular(8)),
                                     ),
                                     child: Text(
-                                      '合计: ¥${(selectedSubject!.subjectPrice * lessonCount).toStringAsFixed(0)}  共 $lessonCount 节课',
+                                      // 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：合计改为各节课单价相加（跨档案钢琴级别价格区间时单价不同）
+                                      // '合计: ¥${(selectedSubject!.subjectPrice * lessonCount).toStringAsFixed(0)}  共 $lessonCount 节课',
+                                      '合计: ¥${schedulePreviewList.fold<double>(0, (sum, e) => sum + (e['subjectPrice'] as double)).toStringAsFixed(0)}  共 $lessonCount 节课',
                                       style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 15,
