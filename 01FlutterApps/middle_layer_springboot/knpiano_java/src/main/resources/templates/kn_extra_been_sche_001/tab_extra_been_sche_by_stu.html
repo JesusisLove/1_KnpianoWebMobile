@@ -134,51 +134,26 @@
 <body>
     <div th:fragment="lessonTable(stuid, stuName)">
         <!-- 列控制按钮和菜单 -->
-        <div class="column-control">
-            <button class="btn btn-sm btn-secondary" style="pointer-events:none;">
-                显示/隐藏列
-            </button>
+        <!-- 表格上方工具栏：一排列勾选框 -->
+        <div class="table-toolbar">
             <div class="column-menu">
-                <label>
-                    <input type="checkbox" checked onchange="toggleColumn('col-stuId')" /> 学生编号
-                </label>
-                <label>
-                    <input type="checkbox" checked onchange="toggleColumn('col-lessonId')" /> 课程编号
-                </label>
-                <label>
-                    <input type="checkbox" checked onchange="toggleColumn('col-subjectId')" /> 科目编号
-                </label>
-                <label>
-                    <input type="checkbox" checked onchange="toggleColumn('col-subjectName')" /> 科目名称
-                </label>
-                <label>
-                    <input type="checkbox" checked onchange="toggleColumn('col-oldSubjectSubName')" /> 加课时的子科目名称
-                </label>
-                <label>
-                    <input type="checkbox" checked onchange="toggleColumn('col-oldLsnFee')" /> 加课时的科目单价
-                </label>
-                <label>
-                    <input type="checkbox" checked onchange="toggleColumn('col-newSubjectSubName')" /> 换正课后的子科目名称
-                </label>
-                <label>
-                    <input type="checkbox" checked onchange="toggleColumn('col-newLsnFee')" /> 换正课后的科目单价
-                </label>
-                <label>
-                    <input type="checkbox" checked onchange="toggleColumn('col-fromExtraScanDate')" /> 加课时课程日期
-                </label>
-                <label>
-                    <input type="checkbox" checked onchange="toggleColumn('col-toScheScanDate')" /> 换正课日期
-                </label>
-                <label>
-                    <input type="checkbox" checked onchange="toggleColumn('col-isGoodChange')" /> 换正课果效
-                </label>
-                <label>
-                    <input type="checkbox" checked onchange="toggleColumn('col-memoReason')" /> 换正课无意义理由
-                </label>
+                <span class="column-menu-title">显示列：</span>
+                <label><input type="checkbox" checked onchange="toggleColumn('col-stuId')" /> 学生编号</label>
+                <label><input type="checkbox" checked onchange="toggleColumn('col-lessonId')" /> 课程编号</label>
+                <label><input type="checkbox" checked onchange="toggleColumn('col-subjectId')" /> 科目编号</label>
+                <label><input type="checkbox" checked onchange="toggleColumn('col-subjectName')" /> 科目名称</label>
+                <label><input type="checkbox" checked onchange="toggleColumn('col-oldSubjectSubName')" /> 加课时的子科目名称</label>
+                <label><input type="checkbox" checked onchange="toggleColumn('col-oldLsnFee')" /> 加课时的科目单价</label>
+                <label><input type="checkbox" checked onchange="toggleColumn('col-newSubjectSubName')" /> 换正课后的子科目名称</label>
+                <label><input type="checkbox" checked onchange="toggleColumn('col-newLsnFee')" /> 换正课后的科目单价</label>
+                <label><input type="checkbox" checked onchange="toggleColumn('col-fromExtraScanDate')" /> 加课时课程日期</label>
+                <label><input type="checkbox" checked onchange="toggleColumn('col-toScheScanDate')" /> 换正课日期</label>
+                <label><input type="checkbox" checked onchange="toggleColumn('col-isGoodChange')" /> 换正课果效</label>
+                <label><input type="checkbox" checked onchange="toggleColumn('col-memoReason')" /> 换正课无意义理由</label>
             </div>
         </div>
         <div th:id="${stuid}" class="tab-pane fade" th:classappend="'show active'" style="overflow-x: auto; max-width: 100%;">
-            <table class="table styled-table table-sm">
+            <table class="table table-sm styled-table">
                 <thead>
                     <tr>
                         <th class="col-stuId">学生<br>编号</th>
@@ -210,9 +185,9 @@
                         <td class="col-toScheScanDate">[[${info.toScheScanDate != null ?
                         #dates.format(info.toScheScanDate,'yyyy/MM/dd') : ''}]]</td>
                         <td class="col-isGoodChange">
-                            <span th:if="${info.isGoodChange == 1}" class="badge badge-success change-effect-good">有意义的换正课</span>
-                            <span th:if="${info.isGoodChange == 0}" class="badge badge-danger change-effect-bad">无意义的换正课</span>
-                            <span th:if="${info.isGoodChange == null}" class="badge badge-secondary change-effect-neutral">未设置</span>
+                            <span th:if="${info.isGoodChange == 1}" class="status-badge status-meaningful change-effect-good">有意义的换正课</span>
+                            <span th:if="${info.isGoodChange == 0}" class="status-badge status-meaningless change-effect-bad">无意义的换正课</span>
+                            <span th:if="${info.isGoodChange == null}" class="status-badge change-effect-neutral">未设置</span>
                         </td>
                         <td class="col-memoReason" th:utext="${info.memoReason}">[[${info.memoReason}]]</td>
                     </tr>
@@ -228,7 +203,8 @@
             // 控制列的显示/隐藏（同步到所有Tab）
             function toggleColumn(columnClass) {
                 // 更新状态
-                columnStates[columnClass] = !columnStates[columnClass];
+                // 未保存过的列（undefined）视为当前显示，点一次即隐藏
+                columnStates[columnClass] = columnStates[columnClass] === false;
                 const isVisible = columnStates[columnClass];
 
                 // 更新所有具有该类名的元素

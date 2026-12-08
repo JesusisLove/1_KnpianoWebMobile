@@ -6,29 +6,15 @@
     <meta name="description" content="">
     <meta name="author" content="Mark Otto, Jacob Thornton, and Bootstrap contributors">
     <meta name="generator" content="Jekyll v4.0.1">
-    <title>Dashboard Template · Bootstrap</title>
+    <title>学生银行账户</title>
 
     <link rel="canonical" href="https://getbootstrap.com/docs/4.5/examples/dashboard/">
 
 
     <link href="../assets/dist/css/bootstrap.css" th:href="@{/webjars/bootstrap/4.5.0/css/bootstrap.css}"
           rel="stylesheet">
-    <style>
-        .bd-placeholder-img {
-            font-size: 1.125rem;
-            text-anchor: middle;
-            -webkit-user-select: none;
-            -moz-user-select: none;
-            -ms-user-select: none;
-            user-select: none;
-        }
-
-        @media (min-width: 768px) {
-            .bd-placeholder-img-lg {
-                font-size: 3.5rem;
-            }
-        }
-    </style>
+    <!-- 一览画面精简样式（共用，含子窗体） -->
+    <link th:href="@{/css/kn-list-simple.css}" rel="stylesheet">
 
     <link href="dashboard.css" th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
 </head>
@@ -39,6 +25,16 @@
     <div class="row">
         <div th:replace="~{commons/bar::sidebar(activeUri='kn_05s002_stubnk_link_active')}"></div>
         <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
+
+            <!-- 标题条：画面名 + 新规/变更 + 返回一览 -->
+            <div class="page-header">
+                <div>
+                    <h2>学生银行账户 · 新规</h2>
+                    <span class="page-desc">填写后点「保存」</span>
+                </div>
+                <a class="btn-back" th:href="@{/kn_05s002_stubnk_all}">← 返回一览</a>
+            </div>
+
             <!-- 显示错误消息 -->
             <div th:if="${errorMessageList}" class="alert alert-danger" role="alert">
                 <div th:each="errorMessage : ${errorMessageList}">
@@ -47,10 +43,11 @@
             </div>
             <form th:action="@{/kn_05s002_stubnk}" method="post">
                 <!-- <input type="hidden" name="_method" value="put" th:if="${selectedinfo!=null}"/> -->
-                <br>
+                <div class="form-card">
+                    <div class="form-grid">
                 <!-- 新規登録 模式下 学生姓名用 下拉列表框显示 -->
-                <div class="form-group" th:if="${selectedinfo==null || errorMessageList != null}">
-                    <label>学生姓名</label> 
+                <div class="form-field" th:if="${selectedinfo==null || errorMessageList != null}">
+                    <label>学生姓名 <span class="required">*</span></label> 
                     <select class="form-control" name="stuId"> 
                         <option value="">请选择</option>
                         <option th:each="element : ${stuMap}" 
@@ -72,8 +69,8 @@
                 <br> -->
 
                 <!-- 新規登録 模式下 科目名称用 下拉列表框显示 -->
-                <div class="form-group" th:if="${selectedinfo==null || errorMessageList != null}">
-                    <label>银行名称</label> 
+                <div class="form-field" th:if="${selectedinfo==null || errorMessageList != null}">
+                    <label>银行名称 <span class="required">*</span></label> 
                     <select class="form-control" id="bnkSelect" name="bankId"> 
                         <option value="">请选择</option>
                         <option th:each="element : ${bnkMap}" 
@@ -94,7 +91,12 @@
                     <input name="delFlg" type="hidden" th:value="0">
                 </div> -->
 
-                <button type="submit" class="btn btn-primary" th:text="保存"></button>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-save">保存</button>
+                        <a class="btn btn-cancel" th:href="@{/kn_05s002_stubnk_all}">取消</a>
+                    </div>
+                </div>
             </form>
         </main>
     </div>

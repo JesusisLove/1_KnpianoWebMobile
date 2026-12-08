@@ -7,7 +7,7 @@
     <meta name="description" content="">
     <meta name="author" content="Mark Otto, Jacob Thornton, and Bootstrap contributors">
     <meta name="generator" content="Jekyll v4.0.1">
-    <title>Dashboard Template · Bootstrap</title>
+    <title>学生银行账户</title>
 
     <link rel="canonical" href="https://getbootstrap.com/docs/4.5/examples/dashboard/">
 
@@ -15,22 +15,8 @@
     <!--<link href="../assets/dist/css/bootstrap.css" rel="stylesheet">-->
     <link href="../assets/dist/css/bootstrap.css" th:href="@{/webjars/bootstrap/4.5.0/css/bootstrap.css}"
         rel="stylesheet">
-    <style>
-        .bd-placeholder-img {
-            font-size: 1.125rem;
-            text-anchor: middle;
-            -webkit-user-select: none;
-            -moz-user-select: none;
-            -ms-user-select: none;
-            user-select: none;
-        }
-
-        @media (min-width: 768px) {
-            .bd-placeholder-img-lg {
-                font-size: 3.5rem;
-            }
-        }
-    </style>
+    <!-- 一览画面精简样式（共用） -->
+    <link th:href="@{/css/kn-list-simple.css}" rel="stylesheet">
     <!-- Custom styles for this template -->
     <link href="dashboard.css" th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
 </head>
@@ -38,26 +24,35 @@
 <body>
     <div th:replace="~{commons/bar::topbar}"></div>
     <div class="container-fluid">
-        <div class="row">"
+        <div class="row">
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_05s002_stubnk_link_active')}"></div>
             <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
-                <h2 class="mt-4 mb-2">学生银行账户</h2>
-                <p class="text-muted small mb-4" style="font-size: 0.875rem;">
-                    ★业务说明：
-                </p>
-                <hr />
-                <h2><a class="btn btn-sm btn-success" th:href="@{/kn_05s002_stubnk}">学生银行ID号管理新規</a></h2>
-                <hr />
+                <!-- 标题条：标题 + 说明 + 新规按钮 -->
+                <div class="page-header">
+                    <div>
+                        <h2>学生银行账户</h2>
+                        <span class="page-desc">学生与付款银行的对应关系（新增、删除）</span>
+                    </div>
+                    <a class="btn-add" th:href="@{/kn_05s002_stubnk}">＋ 新规</a>
+                </div>
+
+                <!-- 表格上方工具栏：条数 -->
+                <div class="table-toolbar">
+                    <span></span>
+                    <span class="table-count">共 [[${#lists.size(infoList)}]] 条</span>
+                </div>
+
                 <div class="table-responsive">
-                    <table class="table table-striped table-sm">
+                    <table class="table table-striped table-sm styled-table">
                         <thead>
                             <tr>
                                 <th>学生编号</th>
                                 <th>学生姓名</th>
                                 <th>银行ID号</th>
                                 <th>银行名称</th>
-                                <th>作成日</th>
+                                <th>创建日</th>
                                 <th>更新日</th>
+                                <th>操作</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -69,12 +64,12 @@
                                 <td>[[${#dates.format(info.createDate,'yyyy/MM/dd hh:mm:ss')}]]</td>
                                 <td>[[${#dates.format(info.updateDate,'yyyy/MM/dd hh:mm:ss')}]]</td>
 
-                                <td>
+                                <td class="col-actions">
                                     <!-- <a class="btn btn-sm btn-primary" th:href="@{/kn_05s002_stubnk/}+${info.bankId}" methods="GET">変更</a>  -->
-                                    <button class="btn btn-sm btn-danger deleteBtn"
+                                    <button class="btn btn-sm btn-del deleteBtn"
                                         th:attr="liu_del_uri=@{/kn_05s002_stubnk/{stuId}/{bankId}
                                                                                         (stuId=${info.stuId},
-                                                                                        bankId=${info.bankId})}">削除</button>
+                                                                                        bankId=${info.bankId})}">删除</button>
                                 </td>
                             </tr>
                         </tbody>

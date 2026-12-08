@@ -44,16 +44,16 @@
                 <form th:action="@{/sys_code_001}" method="post">
                     <input type="hidden" name="_method" value="put" th:if="${selectedinfo!=null}" />
 
-                    <div class="form-group"><br> <label>システムID</label> <input name="sysId" type="text"
-                            class="form-control" placeholder="システム自動採番、入力不可" readonly
+                    <div class="form-group"><br> <label>系统ID</label> <input name="sysId" type="text"
+                            class="form-control" placeholder="系统自动编号，不可输入" readonly
                             th:value="${selectedinfo!=null}?${selectedinfo.sysId}">
                     </div>
-                    <div class="form-group"><br> <label>テーブル番号</label>
+                    <div class="form-group"><br> <label>表编号</label>
                         <input name="tableMngNo" type="text" class="form-control" placeholder="例:CT-KEIYAKU-001"
                             th:value="${selectedinfo!=null}?${selectedinfo.tableMngNo}">
 
                     </div>
-                    <div class="form-group"><br> <label>テーブル名称</label> <input name="tableName" type="text"
+                    <div class="form-group"><br> <label>表名称</label> <input name="tableName" type="text"
                             class="form-control" placeholder="例:物件情報"
                             th:value="${selectedinfo!=null}?${selectedinfo.tableName}">
                     </div>

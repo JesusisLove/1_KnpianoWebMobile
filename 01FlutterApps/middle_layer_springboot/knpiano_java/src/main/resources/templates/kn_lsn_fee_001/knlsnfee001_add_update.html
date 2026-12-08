@@ -7,270 +7,16 @@
     <meta name="description" content="">
     <meta name="author" content="Mark Otto, Jacob Thornton, and Bootstrap contributors">
     <meta name="generator" content="Jekyll v4.0.1">
-    <title>课费信息编辑 · Bootstrap</title>
+    <title>课程费用管理</title>
 
     <link rel="canonical" href="https://getbootstrap.com/docs/4.5/examples/dashboard/">
     <link href="../assets/dist/css/bootstrap.css" th:href="@{/webjars/bootstrap/4.5.0/css/bootstrap.css}"
         rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- 一览画面精简样式（共用） -->
+    <link th:href="@{/css/kn-list-simple.css}" rel="stylesheet">
     <style>
-        /* 整体页面样式 */
-        body {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-
-        .main-content {
-            background: rgba(255, 255, 255, 0.95);
-            border-radius: 20px;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
-            backdrop-filter: blur(10px);
-            margin: 20px;
-            padding: 40px;
-            animation: fadeInUp 0.8s ease;
-            max-width: 800px;
-            margin-left: auto;
-            margin-right: auto;
-        }
-
-        @keyframes fadeInUp {
-            from {
-                opacity: 0;
-                transform: translateY(30px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        /* 标题样式 */
-        .page-title {
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            font-size: 2.5rem;
-            font-weight: bold;
-            text-align: center;
-            margin-bottom: 40px;
-            position: relative;
-        }
-
-        .page-title::after {
-            content: '';
-            position: absolute;
-            bottom: -15px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 120px;
-            height: 4px;
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            border-radius: 2px;
-        }
-
-        /* 表单容器样式 */
-        .form-container {
-            background: white;
-            border-radius: 20px;
-            padding: 40px;
-            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
-            position: relative;
-            overflow: hidden;
-        }
-
-        .form-container::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 5px;
-            background: linear-gradient(135deg, #667eea, #764ba2);
-        }
-
-        /* 表单组样式 */
-        .form-group {
-            margin-bottom: 30px;
-            position: relative;
-        }
-
-        .form-group label {
-            font-weight: bold;
-            color: #333;
-            margin-bottom: 12px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 1.1rem;
-        }
-
-        .form-group label i {
-            color: #667eea;
-            width: 20px;
-        }
-
-        /* 输入框样式 */
-        .form-control {
-            border-radius: 15px;
-            border: 2px solid #e9ecef;
-            padding: 15px 20px;
-            font-size: 1rem;
-            transition: all 0.3s ease;
-            background: #fafbfc;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
-        }
-
-        .form-control:focus {
-            border-color: #667eea;
-            box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
-            background: white;
-            transform: translateY(-2px);
-        }
-
-        .form-control:read-only {
-            background: linear-gradient(135deg, #f8f9fa, #e9ecef);
-            color: #666;
-            cursor: not-allowed;
-        }
-
-        /* 特殊输入框样式 */
-        .readonly-field {
-            position: relative;
-        }
-
-        .readonly-field::after {
-            content: '\f023';
-            font-family: 'Font Awesome 6 Free';
-            font-weight: 900;
-            position: absolute;
-            right: 15px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: #999;
-            pointer-events: none;
-        }
-
-        /* 金额输入框样式 */
-        .currency-input {
-            position: relative;
-        }
-
-        .currency-input::before {
-            content: '¥';
-            position: absolute;
-            left: 20px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: #667eea;
-            font-weight: bold;
-            font-size: 1.2rem;
-            z-index: 1;
-        }
-
-        .currency-input .form-control {
-            padding-left: 45px;
-        }
-
-        /* 月份输入框样式 */
-        .month-input {
-            position: relative;
-        }
-
-        .month-input::after {
-            content: '\f073';
-            font-family: 'Font Awesome 6 Free';
-            font-weight: 900;
-            position: absolute;
-            right: 15px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: #667eea;
-            pointer-events: none;
-        }
-
-        /* 按钮样式 */
-        .btn-container {
-            text-align: center;
-            margin-top: 40px;
-            padding-top: 30px;
-            border-top: 2px solid #f1f3f4;
-        }
-
-        .btn-primary {
-            background: linear-gradient(135deg, #667eea, #764ba2);
-            border: none;
-            border-radius: 25px;
-            padding: 15px 40px;
-            font-weight: bold;
-            font-size: 1.1rem;
-            color: white;
-            transition: all 0.3s ease;
-            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.3);
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .btn-primary::before {
-            content: '';
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            width: 0;
-            height: 0;
-            background: rgba(255, 255, 255, 0.2);
-            border-radius: 50%;
-            transform: translate(-50%, -50%);
-            transition: all 0.3s ease;
-        }
-
-        .btn-primary:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 12px 35px rgba(102, 126, 234, 0.4);
-        }
-
-        .btn-primary:hover::before {
-            width: 300px;
-            height: 300px;
-        }
-
-        .btn-primary:active {
-            transform: translateY(-1px);
-        }
-
-        /* 返回按钮 */
-        .btn-back {
-            background: linear-gradient(135deg, #6c757d, #5a6268);
-            border: none;
-            border-radius: 25px;
-            padding: 12px 30px;
-            font-weight: bold;
-            color: white;
-            transition: all 0.3s ease;
-            margin-right: 15px;
-            text-decoration: none;
-            display: inline-block;
-        }
-
-        .btn-back:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(108, 117, 125, 0.3);
-            color: white;
-            text-decoration: none;
-        }
-
-        /* 字段描述样式 */
-        .field-description {
-            font-size: 0.9rem;
-            color: #666;
-            margin-top: 5px;
-            font-style: italic;
-        }
-
-        /* 状态指示器 */
+        /* 本画面专用（原样保留） */
         .status-indicator {
             display: inline-block;
             width: 12px;
@@ -289,52 +35,6 @@
             box-shadow: 0 0 0 3px rgba(255, 193, 7, 0.2);
         }
 
-        /* 响应式设计 */
-        @media (max-width: 768px) {
-            .main-content {
-                margin: 10px;
-                padding: 20px;
-            }
-            
-            .form-container {
-                padding: 25px;
-            }
-            
-            .page-title {
-                font-size: 2rem;
-            }
-            
-            .btn-primary {
-                padding: 12px 30px;
-                font-size: 1rem;
-            }
-        }
-
-        /* 动画效果 */
-        .form-group {
-            animation: slideInLeft 0.6s ease;
-            animation-fill-mode: both;
-        }
-
-        .form-group:nth-child(1) { animation-delay: 0.1s; }
-        .form-group:nth-child(2) { animation-delay: 0.2s; }
-        .form-group:nth-child(3) { animation-delay: 0.3s; }
-        .form-group:nth-child(4) { animation-delay: 0.4s; }
-        .form-group:nth-child(5) { animation-delay: 0.5s; }
-        .form-group:nth-child(6) { animation-delay: 0.6s; }
-
-        @keyframes slideInLeft {
-            from {
-                opacity: 0;
-                transform: translateX(-30px);
-            }
-            to {
-                opacity: 1;
-                transform: translateX(0);
-            }
-        }
-
-        /* 加载状态 */
         .btn-loading {
             pointer-events: none;
             opacity: 0.7;
@@ -351,97 +51,82 @@
             animation: spin 1s linear infinite;
             margin-left: 10px;
         }
-
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
     </style>
 
     <link href="dashboard.css" th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
 </head>
 
-<body>
+<body class="theme-pink">
     <div th:replace="~{commons/bar::topbar}"></div>
     <div class="container-fluid">
         <div class="row">
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_lsn_fee_001_link_active')}"></div>
             <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
                 <div class="main-content">
-                    <h1 class="page-title">
-                        <i class="fas fa-edit"></i>
-                        课费信息编辑
-                    </h1>
+                    <!-- 标题条：画面名 + 新规/变更 + 返回 -->
+                    <div class="page-header">
+                        <div>
+                            <h2>课费信息 · <span th:text="${selectedinfo!=null} ? '变更' : '新规'">变更</span></h2>
+                            <span class="page-desc">填写后点「保存」</span>
+                        </div>
+                        <a class="btn-back" href="#" onclick="history.back()">← 返回</a>
+                    </div>
                     
-                    <div class="form-container">
+                    <div class="form-card">
                         <form th:action="@{/kn_lsn_fee_001}" method="post" id="editForm">
                             <input type="hidden" name="_method" value="put" th:if="${selectedinfo!=null}" />
+                            <div class="form-grid">
                             
-                            <div class="form-group">
-                                <label for="lsnFeeId">
-                                    <i class="fas fa-hashtag"></i>
-                                    课费编号
-                                </label>
+                            <div class="form-field">
+                                <label for="lsnFeeId">课费编号</label>
                                 <div class="readonly-field">
                                     <input name="lsnFeeId" id="lsnFeeId" type="text" class="form-control" 
                                            placeholder="系统自动编号，不可编辑" readonly 
                                            th:value="${selectedinfo!=null}?${selectedinfo.lsnFeeId}">
                                 </div>
-                                <div class="field-description">
+                                <div class="field-hint">
                                     系统自动生成的唯一标识符
                                 </div>
                             </div>
                             
-                            <div class="form-group">
-                                <label for="lessonId">
-                                    <i class="fas fa-book"></i>
-                                    课程编号
-                                </label>
+                            <div class="form-field">
+                                <label for="lessonId">课程编号</label>
                                 <div class="readonly-field">
                                     <input name="lessonId" id="lessonId" type="text" class="form-control" 
                                            placeholder="关联的课程编号" readonly 
                                            th:value="${selectedinfo!=null}?${selectedinfo.lessonId}">
                                 </div>
-                                <div class="field-description">
+                                <div class="field-hint">
                                     与此课费关联的课程标识
                                 </div>
                             </div>
                             
-                            <div class="form-group">
-                                <label for="lsnFee">
-                                    <i class="fas fa-yen-sign"></i>
-                                    支付金额
-                                </label>
+                            <div class="form-field">
+                                <label for="lsnFee">支付金额</label>
                                 <div class="currency-input">
                                     <input name="lsnFee" id="lsnFee" type="number" class="form-control" 
                                            placeholder="请输入支付金额" step="0.01" min="0"
                                            th:value="${selectedinfo!=null}?${selectedinfo.lsnFee}" required>
                                 </div>
-                                <div class="field-description">
+                                <div class="field-hint">
                                     本次课程的费用金额（日元）
                                 </div>
                             </div>
                             
-                            <div class="form-group">
-                                <label for="lsnMonth">
-                                    <i class="fas fa-calendar-alt"></i>
-                                    支付月份
-                                </label>
+                            <div class="form-field">
+                                <label for="lsnMonth">支付月份</label>
                                 <div class="month-input">
                                     <input name="lsnMonth" id="lsnMonth" type="month" class="form-control" 
                                            placeholder="选择支付月份" 
                                            th:value="${selectedinfo!=null}?${selectedinfo.lsnMonth}" required>
                                 </div>
-                                <div class="field-description">
+                                <div class="field-hint">
                                     课费对应的年月
                                 </div>
                             </div>
                             
-                            <div class="form-group">
-                                <label for="ownFlg">
-                                    <i class="fas fa-check-circle"></i>
-                                    支付状态
-                                </label>
+                            <div class="form-field">
+                                <label for="ownFlg">支付状态</label>
                                 <select name="ownFlg" id="ownFlg" class="form-control" required>
                                     <option value="">请选择支付状态</option>
                                     <option value="0" th:selected="${selectedinfo!=null && selectedinfo.ownFlg == 0}">
@@ -453,35 +138,27 @@
                                         已支付
                                     </option>
                                 </select>
-                                <div class="field-description">
+                                <div class="field-hint">
                                     当前课费的支付状态
                                 </div>
                             </div>
                             
-                            <div class="form-group">
-                                <label for="delFlg">
-                                    <i class="fas fa-trash-alt"></i>
-                                    删除标记
-                                </label>
+                            <div class="form-field">
+                                <label for="delFlg">删除标记</label>
                                 <div class="readonly-field">
                                     <input name="delFlg" id="delFlg" type="text" class="form-control" 
                                            placeholder="删除状态标记" readonly 
                                            th:value="${selectedinfo!=null}?${selectedinfo.delFlg}">
                                 </div>
-                                <div class="field-description">
+                                <div class="field-hint">
                                     系统管理字段，标识记录是否已删除
                                 </div>
                             </div>
                             
-                            <div class="btn-container">
-                                <a href="#" onclick="history.back()" class="btn-back">
-                                    <i class="fas fa-arrow-left"></i>
-                                    返回
-                                </a>
-                                <button type="submit" class="btn btn-primary" id="saveBtn">
-                                    <i class="fas fa-save"></i>
-                                    保存课费信息
-                                </button>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-save" id="saveBtn">保存</button>
+                                <a href="#" onclick="history.back()" class="btn btn-cancel">返回</a>
                             </div>
                         </form>
                     </div>

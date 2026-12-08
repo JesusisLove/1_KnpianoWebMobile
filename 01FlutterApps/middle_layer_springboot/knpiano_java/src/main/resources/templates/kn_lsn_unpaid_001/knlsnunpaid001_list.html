@@ -6,278 +6,14 @@
     <meta name="description" content="">
     <meta name="author" content="Mark Otto, Jacob Thornton, and Bootstrap contributors">
     <meta name="generator" content="Jekyll v4.0.1">
-    <title>Dashboard Template · Bootstrap</title>
+    <title>课费未支付管理</title>
     
     <link rel="canonical" href="https://getbootstrap.com/docs/4.5/examples/dashboard/">
     <link href="../assets/dist/css/bootstrap.css" th:href="@{/webjars/bootstrap/4.5.0/css/bootstrap.css}" rel="stylesheet">
+    <!-- 一览画面精简样式（共用） -->
+    <link th:href="@{/css/kn-list-simple.css}" rel="stylesheet">
     <style>
-        .bd-placeholder-img {
-            font-size: 1.125rem;
-            text-anchor: middle;
-            -webkit-user-select: none;
-            -moz-user-select: none;
-            -ms-user-select: none;
-            user-select: none;
-        }
-        
-        @media (min-width: 768px) {
-            .bd-placeholder-img-lg {
-                font-size: 3.5rem;
-            }
-        }
-
-        /* 页面标题样式 */
-        .page-title {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 20px 30px;
-            border-radius: 12px;
-            margin: 20px 0;
-            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
-            position: relative;
-            overflow: hidden;
-        }
-
-        .page-title::before {
-            content: '';
-            position: absolute;
-            top: -50%;
-            right: -20%;
-            width: 100px;
-            height: 100px;
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 50%;
-        }
-
-        .page-title h2 {
-            margin: 0;
-            font-weight: 600;
-            font-size: 28px;
-        }
-
-        .page-subtitle {
-            margin: 8px 0 0 0;
-            font-size: 14px;
-            opacity: 0.9;
-            line-height: 1.4;
-        }
-
-        /* 搜索区域样式 */
-        .search-section {
-            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-            border-radius: 12px;
-            padding: 25px;
-            margin: 20px 0;
-            box-shadow: 0 4px 15px rgba(240, 147, 251, 0.3);
-        }
-
-        .search-title {
-            color: white;
-            font-weight: 600;
-            font-size: 18px;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-        }
-
-        .search-title::before {
-            content: '🔍';
-            margin-right: 10px;
-            font-size: 20px;
-        }
-
-        .search-section .form-control {
-            border-radius: 8px;
-            border: 2px solid rgba(255, 255, 255, 0.3);
-            background: rgba(255, 255, 255, 0.9);
-            transition: all 0.3s ease;
-        }
-
-        .search-section .form-control:focus {
-            border-color: white;
-            box-shadow: 0 0 0 0.2rem rgba(255, 255, 255, 0.25);
-            background: white;
-        }
-
-        .search-section label {
-            color: white;
-            font-weight: 500;
-            margin-bottom: 8px;
-        }
-
-        /* 优化搜索按钮样式 - 更加醒目 */
-        .btn-search {
-            background: linear-gradient(45deg, #ff4757, #ff3838) !important;
-            border: none !important;
-            color: white !important;
-            padding: 14px 28px !important;
-            border-radius: 30px !important;
-            font-weight: 700 !important;
-            font-size: 16px !important;
-            transition: all 0.3s ease !important;
-            box-shadow: 0 6px 20px rgba(255, 71, 87, 0.5) !important;
-            position: relative !important;
-            overflow: hidden !important;
-            text-transform: uppercase !important;
-            letter-spacing: 1px !important;
-            transform: translateY(0) !important;
-        }
-
-        .btn-search::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -100%;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
-            transition: left 0.6s;
-        }
-
-        .btn-search:hover::before {
-            left: 100%;
-        }
-
-        .btn-search:hover {
-            transform: translateY(-4px) scale(1.05) !important;
-            box-shadow: 0 10px 30px rgba(255, 71, 87, 0.7) !important;
-            color: white !important;
-            background: linear-gradient(45deg, #ff3838, #ff2d2d) !important;
-        }
-
-        .btn-search:active {
-            transform: translateY(-2px) scale(1.02) !important;
-        }
-
-        /* 学生Tab标签样式 - 重新设计背景 */
-        .nav-tabs {
-            border-bottom: 2px solid #e9ecef;
-            margin-bottom: 0;
-        }
-
-        .nav-tabs .nav-link {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            border: none;
-            border-radius: 12px 12px 0 0;
-            margin-right: 8px;
-            padding: 14px 22px;
-            font-weight: 600;
-            color: white;
-            transition: all 0.3s ease;
-            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
-            position: relative;
-            overflow: hidden;
-        }
-
-        .nav-tabs .nav-link::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -100%;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
-            transition: left 0.5s;
-        }
-
-        .nav-tabs .nav-link:hover::before {
-            left: 100%;
-        }
-
-        .nav-tabs .nav-link:hover {
-            background: linear-gradient(135deg, #5a6cf0 0%, #6b4fb8 100%);
-            color: white;
-            transform: translateY(-3px);
-            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
-        }
-
-        .nav-tabs .nav-link.active {
-            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
-            color: white;
-            font-weight: 700;
-            box-shadow: 0 4px 20px rgba(40, 167, 69, 0.4);
-            transform: translateY(-3px);
-            border-bottom: 3px solid #20c997;
-        }
-
-        /* 内容区域样式 - 修正溢出问题 */
-        .tab-content {
-            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
-            border-radius: 0 12px 12px 12px;
-            padding: 0;
-            box-shadow: 0 4px 15px rgba(168, 237, 234, 0.3);
-            overflow-x: auto !important;
-            max-width: 100% !important;
-        }
-
-        /* 在主页面中定义表格样式，确保优先级最高 - 修正溢出和居中问题 */
-        .tab-content .styled-table {
-            background: white !important;
-            border-radius: 0 !important;
-            overflow: hidden !important;
-            box-shadow: none !important;
-            margin: 20px !important;
-            border: none !important;
-            width: calc(100% - 40px) !important;
-            max-width: calc(100% - 40px) !important;
-            table-layout: auto !important;
-        }
-
-        /* 主页面中定义表头样式 - 确保粗体和深灰色背景 */
-        .tab-content .styled-table thead th {
-            background: linear-gradient(135deg, #495057 0%, #6c757d 100%) !important;
-            color: white !important;
-            font-weight: 900 !important;
-            text-align: center !important;
-            padding: 15px 10px !important;
-            border: none !important;
-            font-size: 14px !important;
-            text-shadow: 1px 1px 2px rgba(0,0,0,0.3) !important;
-            letter-spacing: 0.5px !important;
-            border-bottom: none !important;
-            border-top: none !important;
-        }
-
-        /* 主页面中定义数据行交替样式 - 添加居中对齐 */
-        .tab-content .styled-table tbody tr {
-            transition: all 0.2s ease !important;
-            border: none !important;
-            background: white !important;
-        }
-
-        .tab-content .styled-table tbody tr:nth-child(even) {
-            background: #f8f9fa !important;
-        }
-
-        .tab-content .styled-table tbody tr:nth-child(odd) {
-            background: white !important;
-        }
-
-        .tab-content .styled-table tbody tr:hover {
-            background: #e3f2fd !important;
-            transform: scale(1.01) !important;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.1) !important;
-        }
-
-        .tab-content .styled-table tbody td {
-            padding: 12px 8px !important;
-            vertical-align: middle !important;
-            border-bottom: 1px solid #dee2e6 !important;
-            font-size: 13px !important;
-            font-weight: 500 !important;
-            border-top: none !important;
-            text-align: center !important;
-            max-width: 120px !important;
-            word-wrap: break-word !important;
-            overflow: hidden !important;
-        }
-
-        /* 确保操作列始终显示 */
-        .tab-content .action-column {
-            display: table-cell !important;
-        }
-
-        /* 特殊行样式 - 月加课高亮 */
+        /* 本画面专用：行颜色、状态标签等（原样保留） */
         .tab-content .monthly-extra-row {
             color: #FF69B4 !important;
             font-weight: bold !important;
@@ -288,7 +24,6 @@
             font-weight: bold !important;
         }
 
-        /* 状态标签样式 */
         .tab-content .status-badge {
             padding: 4px 8px !important;
             border-radius: 12px !important;
@@ -334,193 +69,59 @@
             color: white !important;
         }
 
-        /* 按钮样式 */
-        .tab-content .btn-primary {
-            background: #007bff !important;
-            border: none !important;
-            color: white !important;
-            padding: 6px 12px !important;
-            border-radius: 4px !important;
-            font-weight: 500 !important;
-            font-size: 11px !important;
-            transition: all 0.3s ease !important;
-            text-decoration: none !important;
-            display: inline-block !important;
-        }
-
-        .tab-content .btn-primary:hover {
-            background: #0056b3 !important;
-            transform: translateY(-1px) !important;
-            box-shadow: 0 2px 8px rgba(0, 123, 255, 0.3) !important;
-            color: white !important;
-            text-decoration: none !important;
-        }
-
-        .tab-content .btn-danger {
-            background: #dc3545 !important;
-            border: none !important;
-            color: white !important;
-            padding: 6px 12px !important;
-            border-radius: 4px !important;
-            font-weight: 500 !important;
-            font-size: 11px !important;
-            transition: all 0.3s ease !important;
-            display: inline-block !important;
-        }
-
-        .tab-content .btn-danger:hover {
-            background: #b02a37 !important;
-            transform: translateY(-1px) !important;
-            box-shadow: 0 2px 8px rgba(220, 53, 69, 0.3) !important;
-            color: white !important;
-        }
-
-        /* 金额显示样式 */
         .tab-content .amount-display {
             font-weight: 600 !important;
             color: #d32f2f !important;
-        }
-
-        .no-info-message {
-            font-size: 18px;
-            color: #6c757d;
-            text-align: center;
-            padding: 40px;
-            background: rgba(255, 255, 255, 0.8);
-            border-radius: 12px;
-            margin: 20px 0;
-        }
-
-        .no-info-message::before {
-            content: '📋';
-            display: block;
-            font-size: 48px;
-            margin-bottom: 15px;
-        }
-
-        /* 响应式设计 */
-        @media (max-width: 768px) {
-            .page-title h2 {
-                font-size: 24px;
-            }
-            
-            .search-section {
-                padding: 15px;
-            }
-            
-            .nav-tabs .nav-link {
-                padding: 8px 12px;
-                margin-right: 2px;
-            }
-
-            .btn-search {
-                padding: 12px 20px !important;
-                font-size: 14px !important;
-            }
-
-            .tab-content {
-                overflow-x: scroll !important;
-            }
-
-            .tab-content .styled-table {
-                min-width: 1200px !important;
-                margin: 10px !important;
-                width: calc(100% - 20px) !important;
-            }
-
-            .tab-content .styled-table tbody td {
-                padding: 8px 4px !important;
-                font-size: 11px !important;
-                max-width: 80px !important;
-            }
-
-            .tab-content .styled-table thead th {
-                padding: 10px 4px !important;
-                font-size: 12px !important;
-            }
-        }
-
-        /* 添加响应式设计和动画效果 */
-        @keyframes slideInUp {
-            from {
-                opacity: 0;
-                transform: translateY(30px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        .search-section,
-        .tab-content {
-            animation: slideInUp 0.6s ease-out;
-        }
-
-        .nav-tabs {
-            animation: slideInUp 0.8s ease-out;
         }
     </style>
     
     <link href="dashboard.css" th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
 </head>
-<body>
+<body class="theme-pink">
 <div th:replace="~{commons/bar::topbar}"></div>
 <div class="container-fluid">
     <div class="row">
        <div th:replace="~{commons/bar::sidebar(activeUri='kn_lsn_unpaid_001_link_active')}"></div>
         <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
-            <!-- 页面标题 -->
-            <div class="page-title">
-                <h2>💸 课费未支付管理</h2>
-                <p class="page-subtitle">
-                    ⭐ 业务说明：管理和处理学生未支付的课费信息，进行精算和结算操作
-                </p>
-            </div>
-            
-            <!-- 搜索区域 -->
-            <div class="search-section">
-                <div class="search-title">搜索条件设置</div>
-                <form action="#" th:action="@{/kn_lsn_unpaid_001/search}" th:object="${searchForm}" method="get">
-                    <div class="form-row">
-                        <div class="form-group col-md-2">
-                            <label>年度</label>
-                            <select class="form-control" id="lsnfeeyear" name="selectedyear">
-                                <option th:each="year : ${knyearlist}" 
-                                        th:value="${year}" 
-                                        th:text="${year}" 
-                                        th:selected="${year == (unPayMap!= null ? unPayMap['selectedyear'] : '')}"></option>
-                            </select>
-                        </div>
-                        <div class="form-group col-md-2">
-                            <label>月份</label>
-                            <select class="form-control" id="monthSelect" name="selectedmonth">
-                                <option th:each="month : ${knmonthlist}" 
-                                        th:value="${month}" 
-                                        th:text="${month}" 
-                                        th:selected="${month == (unPayMap!= null ? unPayMap['selectedmonth'] : currentmonth)}"></option>
-                            </select>
-                        </div>
-                        <div class="form-group col-md-3">
-                            <label>学生姓名</label> 
-                            <select class="form-control" id="studentSelect" name="stuId">
-                                <option value="">请选择</option>
-                            </select>
-                        </div>
-                        <div class="form-group col-md-2">
-                            <label>&nbsp;</label>
-                            <button type="submit" class="btn btn-search form-control">🔍 搜索</button>
-                        </div>
+                <!-- 标题条：标题 + 说明 -->
+                <div class="page-header">
+                    <div>
+                        <h2>课费未支付管理</h2>
+                        <span class="page-desc">学生未支付的课费，进行精算和结算</span>
                     </div>
-                </form>
-            </div>
+                </div>
 
-            <!-- 无数据提示 -->
+                <!-- 检索区域 -->
+                <div class="search-section">
+                    <form action="#" th:action="@{/kn_lsn_unpaid_001/search}" th:object="${searchForm}" method="get">
+                        <div class="search-row">
+                            <label class="search-label" for="lsnfeeyear">年度</label>
+                            <select class="form-control" id="lsnfeeyear" name="selectedyear">
+                            <option th:each="year : ${knyearlist}"
+                            th:value="${year}"
+                            th:text="${year}"
+                            th:selected="${year == (unPayMap!= null ? unPayMap['selectedyear'] : '')}"></option>
+                            </select>
+                            <label class="search-label" for="monthSelect">月份</label>
+                            <select class="form-control" id="monthSelect" name="selectedmonth">
+                            <option th:each="month : ${knmonthlist}"
+                            th:value="${month}"
+                            th:text="${month}"
+                            th:selected="${month == (unPayMap!= null ? unPayMap['selectedmonth'] : currentmonth)}"></option>
+                            </select>
+                            <label class="search-label" for="studentSelect">学生</label>
+                            <select class="form-control" id="studentSelect" name="stuId">
+                            <option value="">请选择</option>
+                            </select>
+                            <button type="submit" class="btn btn-search">检索</button>
+                        </div>
+                    </form>
+                </div>
+
             <div th:if="${infoList == null || #lists.isEmpty(infoList)}">
                 <div class="no-info-message">目前没有学生的未支付信息！</div>
             </div>
-            
-            <!-- Tab导航和内容 -->
+
             <div th:unless="${infoList == null || #lists.isEmpty(infoList)}">
                 <!-- 学生Tab导航 -->
                 <ul class="nav nav-tabs" id="myTab" role="tablist">
@@ -528,8 +129,7 @@
                         <a th:classappend="${iterStat.index == 0} ? 'nav-link active' : 'nav-link'"
                             th:id="${entry.key + '-tab'}" data-toggle="tab" th:href="'#' + ${entry.key}"
                             role="tab" th:aria-controls="${entry.key}"
-                            th:aria-selected="${iterStat.index == 0} ? true : false">
-                            👤 [[${entry.value}]]
+                            th:aria-selected="${iterStat.index == 0} ? true : false">[[${entry.value}]]
                         </a>
                     </li>
                 </ul>

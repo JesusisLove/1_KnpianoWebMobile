@@ -7,94 +7,17 @@
     <meta name="description" content="">
     <meta name="author" content="Mark Otto, Jacob Thornton, and Bootstrap contributors">
     <meta name="generator" content="Jekyll v4.0.1">
-    <title>Dashboard Template · Bootstrap</title>
+    <title>课程费用管理</title>
 
     <link rel="canonical" href="https://getbootstrap.com/docs/4.5/examples/dashboard/">
 
     <!-- Bootstrap core CSS -->
     <link href="../assets/dist/css/bootstrap.css" th:href="@{/webjars/bootstrap/4.5.0/css/bootstrap.css}"
         rel="stylesheet">
+    <!-- 一览画面精简样式（共用） -->
+    <link th:href="@{/css/kn-list-simple.css}" rel="stylesheet">
     <style>
-        .bd-placeholder-img {
-            font-size: 1.125rem;
-            text-anchor: middle;
-            -webkit-user-select: none;
-            -moz-user-select: none;
-            -ms-user-select: none;
-            user-select: none;
-        }
-
-        @media (min-width: 768px) {
-            .bd-placeholder-img-lg {
-                font-size: 3.5rem;
-            }
-        }
-
-        /* 页面标题样式 */
-        .page-title {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 20px 30px;
-            border-radius: 12px;
-            margin: 20px 0;
-            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
-            position: relative;
-            overflow: hidden;
-        }
-
-        .page-title::before {
-            content: '';
-            position: absolute;
-            top: -50%;
-            right: -20%;
-            width: 100px;
-            height: 100px;
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 50%;
-        }
-
-        .page-title h2 {
-            margin: 0;
-            font-weight: 600;
-            font-size: 28px;
-        }
-
-        /* 业务说明区域样式 */
-        .business-description {
-            background: linear-gradient(135deg, #e8f5e8 0%, #f0f8ff 100%);
-            border-radius: 12px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-            margin-bottom: 20px;
-        }
-
-        .business-description .card {
-            border: none;
-            background: transparent;
-        }
-
-        .business-description .card-header {
-            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
-            border-radius: 12px 12px 0 0;
-            border: none;
-        }
-
-        .business-description .btn-link {
-            color: white;
-            text-decoration: none;
-            font-weight: 600;
-            font-size: 16px;
-        }
-
-        .business-description .btn-link:hover {
-            color: #f0f0f0;
-            text-decoration: none;
-        }
-
-        .business-description .card-body {
-            background: white;
-            border-radius: 0 0 12px 12px;
-        }
-
+        /* 本画面专用：行颜色、状态标签等（原样保留） */
         .business-description .indented {
             margin-left: 20px;
             margin-bottom: 8px;
@@ -102,434 +25,79 @@
             line-height: 1.6;
         }
 
-        /* 搜索区域样式 */
-        .search-section {
-            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-            border-radius: 12px;
-            padding: 25px;
-            margin: 20px 0;
-            box-shadow: 0 4px 15px rgba(240, 147, 251, 0.3);
-        }
-
-        .search-title {
-            color: white;
-            font-weight: 600;
-            font-size: 18px;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-        }
-
-        .search-title::before {
-            content: '💰';
-            margin-right: 10px;
-            font-size: 20px;
-        }
-
-        .search-section .form-control {
-            border-radius: 8px;
-            border: 2px solid rgba(255, 255, 255, 0.3);
-            background: rgba(255, 255, 255, 0.9);
-            transition: all 0.3s ease;
-            min-width: 120px;
-        }
-
-        .search-section .form-control:focus {
-            border-color: white;
-            box-shadow: 0 0 0 0.2rem rgba(255, 255, 255, 0.25);
-            background: white;
-        }
-
-        .search-section label {
-            color: white;
-            font-weight: 500;
-            margin-bottom: 8px;
-        }
-
-        .search-section .form-group {
-            margin-bottom: 0;
-            margin-right: 20px;
-        }
-
-        /* 优化搜索按钮样式 - 更加醒目 */
-        .btn-primary {
-            background: linear-gradient(45deg, #ff4757, #ff3838) !important;
-            border: none !important;
-            color: white !important;
-            padding: 12px 25px !important;
-            border-radius: 25px !important;
-            font-weight: 700 !important;
-            font-size: 14px !important;
-            transition: all 0.3s ease !important;
-            box-shadow: 0 4px 15px rgba(255, 71, 87, 0.4) !important;
-            position: relative !important;
-            overflow: hidden !important;
-            text-transform: uppercase !important;
-            letter-spacing: 1px !important;
-            align-self: end !important;
-        }
-
-        .btn-primary::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -100%;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
-            transition: left 0.6s;
-        }
-
-        .btn-primary:hover::before {
-            left: 100%;
-        }
-
-        .btn-primary:hover {
-            transform: translateY(-3px) scale(1.05) !important;
-            box-shadow: 0 8px 25px rgba(255, 71, 87, 0.6) !important;
-            color: white !important;
-            background: linear-gradient(45deg, #ff3838, #ff2d2d) !important;
-        }
-
-        /* 学生Tab标签样式 - 重新设计背景 */
-        .nav-tabs {
-            border-bottom: 2px solid #e9ecef;
-            margin-bottom: 0;
-        }
-
-        .nav-tabs .nav-link {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
-            border: none !important;
-            border-radius: 12px 12px 0 0 !important;
-            margin-right: 8px !important;
-            padding: 14px 22px !important;
-            font-weight: 600 !important;
-            color: white !important;
-            transition: all 0.3s ease !important;
-            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3) !important;
-            position: relative !important;
-            overflow: hidden !important;
-        }
-
-        .nav-tabs .nav-link::before {
-            content: '' !important;
-            position: absolute !important;
-            top: 0 !important;
-            left: -100% !important;
-            width: 100% !important;
-            height: 100% !important;
-            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent) !important;
-            transition: left 0.5s !important;
-        }
-
-        .nav-tabs .nav-link:hover::before {
-            left: 100% !important;
-        }
-
-        .nav-tabs .nav-link:hover {
-            background: linear-gradient(135deg, #5a6cf0 0%, #6b4fb8 100%) !important;
-            color: white !important;
-            transform: translateY(-3px) !important;
-            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4) !important;
-            border-color: transparent !important;
-        }
-
-        .nav-tabs .nav-link.active {
-            background: linear-gradient(135deg, #28a745 0%, #20c997 100%) !important;
-            color: white !important;
-            font-weight: 700 !important;
-            box-shadow: 0 4px 20px rgba(40, 167, 69, 0.4) !important;
-            transform: translateY(-3px) !important;
-            border-bottom: 3px solid #20c997 !important;
-            border-color: transparent !important;
-        }
-
-        /* 内容区域样式 - 修正溢出问题 */
-        .tab-content {
-            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
-            border-radius: 0 12px 12px 12px;
-            padding: 0;
-            box-shadow: 0 4px 15px rgba(168, 237, 234, 0.3);
-            overflow-x: auto !important;
-            max-width: 100% !important;
-        }
-
-        /* 在主页面中定义表格样式，确保优先级最高 */
-        .tab-content .table {
-            background: white !important;
-            border-radius: 0 !important;
-            overflow: hidden !important;
-            box-shadow: none !important;
-            margin: 20px !important;
-            border: none !important;
-            width: calc(100% - 40px) !important;
-            max-width: calc(100% - 40px) !important;
-            table-layout: auto !important;
-        }
-
-        /* 主页面中定义表头样式 - 确保粗体显示 */
-        .tab-content .table thead th {
-            background: linear-gradient(135deg, #495057 0%, #6c757d 100%) !important;
-            color: white !important;
-            font-weight: 900 !important;
-            text-align: center !important;
-            padding: 15px 10px !important;
-            border: none !important;
-            font-size: 13px !important;
-            text-shadow: 1px 1px 2px rgba(0,0,0,0.3) !important;
-            letter-spacing: 0.5px !important;
-            border-bottom: none !important;
-            border-top: none !important;
-            line-height: 1.2 !important;
-        }
-
-        /* 主页面中定义数据行样式 - 添加居中对齐和交替显示 */
-        .tab-content .table tbody tr {
-            transition: all 0.2s ease !important;
-            border: none !important;
-            background: white !important;
-        }
-
-        .tab-content .table tbody tr:nth-child(even) {
-            background: #f8f9fa !important;
-        }
-
-        .tab-content .table tbody tr:nth-child(odd) {
-            background: white !important;
-        }
-
-        .tab-content .table tbody tr:hover {
-            background: #e3f2fd !important;
-            transform: scale(1.005) !important;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.1) !important;
-        }
-
-        .tab-content .table tbody td {
-            padding: 12px 8px !important;
-            vertical-align: middle !important;
-            border-bottom: 1px solid #dee2e6 !important;
-            font-size: 12px !important;
-            font-weight: 500 !important;
-            border-top: none !important;
-            text-align: center !important;
-            max-width: 100px !important;
-            word-wrap: break-word !important;
-            overflow: hidden !important;
-        }
-
-        /* 确保操作列始终显示 */
-        .tab-content .action-column {
-            display: table-cell !important;
-            min-width: 120px !important;
-        }
-
-        /* 特殊行样式保持原有颜色 */
         .tab-content .pieces-lesson-row {
             color: #b8b8b5 !important;
             font-weight: bold !important;
-        }
-
-        /* 按钮样式优化 */
-        .tab-content .btn-sm {
-            padding: 4px 8px !important;
-            font-size: 10px !important;
-            margin: 1px !important;
-            border-radius: 4px !important;
-        }
-
-        .tab-content .btn-primary.btn-sm {
-            background: linear-gradient(45deg, #007bff, #0056b3) !important;
-            border: none !important;
-        }
-
-        .tab-content .btn-danger {
-            background: linear-gradient(45deg, #dc3545, #c82333) !important;
-            border: none !important;
-        }
-
-        /* 无数据提示样式 */
-        .no-info-message {
-            font-size: 18px;
-            color: #6c757d;
-            text-align: center;
-            padding: 40px;
-            background: rgba(255, 255, 255, 0.8);
-            border-radius: 12px;
-            margin: 20px 0;
-        }
-
-        .no-info-message::before {
-            content: '💰';
-            display: block;
-            font-size: 48px;
-            margin-bottom: 15px;
-        }
-
-        /* 响应式设计 */
-        @media (max-width: 768px) {
-            .page-title h2 {
-                font-size: 24px;
-            }
-            
-            .search-section {
-                padding: 15px;
-            }
-
-            .search-section .form-row {
-                flex-direction: column;
-            }
-
-            .search-section .form-group {
-                margin-right: 0;
-                margin-bottom: 15px;
-            }
-            
-            .nav-tabs .nav-link {
-                padding: 8px 12px !important;
-                margin-right: 2px !important;
-            }
-
-            .btn-primary {
-                padding: 10px 20px !important;
-                font-size: 12px !important;
-                width: 100% !important;
-            }
-
-            .tab-content {
-                overflow-x: scroll !important;
-            }
-
-            .tab-content .table {
-                min-width: 1000px !important;
-                margin: 10px !important;
-                width: calc(100% - 20px) !important;
-            }
-
-            .tab-content .table tbody td {
-                padding: 8px 4px !important;
-                font-size: 10px !important;
-                max-width: 80px !important;
-            }
-
-            .tab-content .table thead th {
-                padding: 10px 4px !important;
-                font-size: 11px !important;
-            }
-        }
-
-        /* 动画效果 */
-        @keyframes slideInUp {
-            from {
-                opacity: 0;
-                transform: translateY(30px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        .business-description,
-        .search-section,
-        .tab-content {
-            animation: slideInUp 0.6s ease-out;
-        }
-
-        .nav-tabs {
-            animation: slideInUp 0.8s ease-out;
         }
     </style>
     <!-- Custom styles for this template -->
     <link href="dashboard.css" th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
 </head>
 
-<body>
+<body class="theme-pink">
     <div th:replace="~{commons/bar::topbar}"></div>
     <div class="container-fluid">
         <div class="row">
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_lsn_fee_001_link_active')}"></div>
             <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
-                <!-- 页面标题 -->
-                <div class="page-title">
-                    <h2>💰 课程费用一览</h2>
+                <!-- 标题条：标题 + 说明 -->
+                <div class="page-header">
+                    <div>
+                        <h2>课程费用管理</h2>
+                        <span class="page-desc">每节课的课费明细（不含月课费）</span>
+                    </div>
                 </div>
-
-                <!-- 业务说明部分 - 使用Bootstrap折叠组件 -->
-                <div class="business-description mb-4">
-                    <!-- 检索部业务说明折叠组件 -->
-                    <div class="card">
-                        <div class="card-header" id="searchDescriptionHeader">
-                            <h5 class="mb-0">
-                                <button class="btn btn-link" type="button" data-toggle="collapse"
-                                    data-target="#searchDescriptionCollapse" aria-expanded="true"
-                                    aria-controls="searchDescriptionCollapse">
-                                    ★课程费用业务说明
-                                </button>
-                            </h5>
-                        </div>
-                        <div id="searchDescriptionCollapse" class="collapse" aria-labelledby="searchDescriptionHeader">
-                            <div class="card-body">
-                                <dl>
+                <details class="biz-desc">
+                    <summary>课程费用业务说明</summary>
+                    <div class="biz-desc-body">
+                        <dl>
                                     <dd class="indented">①这里不体现学生月课费信息</dd>
                                     <dd class="indented">②记录每上一节课的课费</dd>
                                     <dd class="indented">③如果超过四节课的计划课，它的课程费用显示0.0元</dd>
                                     <dd class="indented">④棕色粗体的课程信息是加课转正课（计划课）的课程信息</dd>
                                     <dd class="indented">⑤灰色粗体的课程信息是零碎的加课拼凑成整节课后再转成正课（计划课）的课程信息</dd>
                                 </dl>
-                            </div>
-                        </div>
                     </div>
-                </div>
+                </details>
 
-                <!-- 搜索区域 -->
+                <!-- 检索区域 -->
                 <div class="search-section">
-                    <div class="search-title">费用查询条件</div>
                     <form action="#" th:action="@{/kn_lsn_fee_001/search}" th:object="${searchForm}" method="get">
-                        <div class="form-row align-items-end">
-                            <div class="form-group">
-                                <label>年度</label>
-                                <select class="form-control" id="lsnfeeyear" name="selectedyear">
-                                    <!-- 使用Thymeleaf语法动态填充年度下拉列表框的选项 -->
-                                    <option th:each="year : ${knyearlist}" th:value="${year}" th:text="${year}"
-                                        th:selected="${year == (stuLsnFeeMap!= null ? stuLsnFeeMap['selectedyear'] : '')}">
-                                    </option>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label>月份</label>
-                                <select class="form-control" id="monthSelect" name="selectedmonth">
-                                    <!-- 默认选项由JavaScript动态生成 -->
-                                    <option th:each="month : ${knmonthlist}" th:value="${month}" th:text="${month}"
-                                        th:selected="${month == (stuLsnFeeMap!= null ? stuLsnFeeMap['selectedmonth'] : currentmonth)}">
-                                    </option>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label>学生姓名</label>
-                                <select class="form-control" id="studentSelect" name="stuId">
-                                    <option value="">请选择</option>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <button type="submit" class="btn btn-primary">🔍 検索</button>
-                            </div>
-                        </div>
-
-                        <!-- 如果没有学生的课费信息，显示提示信息 -->
-                        <div class="form-group" th:if="${infoList == null || #lists.isEmpty(infoList)}">
-                            <div class="no-info-message">目前没有学生的课费信息！</div>
+                        <div class="search-row">
+                            <label class="search-label" for="lsnfeeyear">年度</label>
+                            <select class="form-control" id="lsnfeeyear" name="selectedyear">
+                            <!-- 使用Thymeleaf语法动态填充年度下拉列表框的选项 -->
+                            <option th:each="year : ${knyearlist}" th:value="${year}" th:text="${year}"
+                            th:selected="${year == (stuLsnFeeMap!= null ? stuLsnFeeMap['selectedyear'] : '')}">
+                            </option>
+                            </select>
+                            <label class="search-label" for="monthSelect">月份</label>
+                            <select class="form-control" id="monthSelect" name="selectedmonth">
+                                    
+                            <option th:each="month : ${knmonthlist}" th:value="${month}" th:text="${month}"
+                            th:selected="${month == (stuLsnFeeMap!= null ? stuLsnFeeMap['selectedmonth'] : currentmonth)}">
+                            </option>
+                            </select>
+                            <label class="search-label" for="studentSelect">学生</label>
+                            <select class="form-control" id="studentSelect" name="stuId">
+                            <option value="">请选择</option>
+                            </select>
+                            <button type="submit" class="btn btn-search">检索</button>
                         </div>
                     </form>
                 </div>
 
-                <hr />
-                <!-- 明細部 Tab 以学生为单位的 Tab导航 -->
+                <!-- 没有数据时的提示 -->
+                <div th:if="${infoList == null || #lists.isEmpty(infoList)}">
+                    <div class="no-info-message">目前没有学生的课费信息！</div>
+                </div>
+
                 <ul class="nav nav-tabs" id="myTab" role="tablist" th:unless="${infoList == null || #lists.isEmpty(infoList)}">
                     <li th:each="entry, iterStat : ${resultsTabStus}" class="nav-item">
                         <a th:classappend="${iterStat.index == 0} ? 'nav-link active' : 'nav-link'"
                             th:id="${entry.key + '-tab'}" data-toggle="tab" th:href="'#' + ${entry.key}" role="tab"
                             th:aria-controls="${entry.key}"
-                            th:aria-selected="${iterStat.index == 0} ? true : false">👤 [[${entry.value}]]</a>
+                            th:aria-selected="${iterStat.index == 0} ? true : false">[[${entry.value}]]</a>
                     </li>
                 </ul>
                 <!-- Tab 卡片项里显示 学生的排课一览 -->

@@ -7,29 +7,15 @@
     <meta name="description" content="">
     <meta name="author" content="Mark Otto, Jacob Thornton, and Bootstrap contributors">
     <meta name="generator" content="Jekyll v4.0.1">
-    <title>Dashboard Template · Bootstrap</title>
+    <title>学生基本信息</title>
 
     <link rel="canonical" href="https://getbootstrap.com/docs/4.5/examples/dashboard/">
 
 
     <link href="../assets/dist/css/bootstrap.css" th:href="@{/webjars/bootstrap/4.5.0/css/bootstrap.css}"
         rel="stylesheet">
-    <style>
-        .bd-placeholder-img {
-            font-size: 1.125rem;
-            text-anchor: middle;
-            -webkit-user-select: none;
-            -moz-user-select: none;
-            -ms-user-select: none;
-            user-select: none;
-        }
-
-        @media (min-width: 768px) {
-            .bd-placeholder-img-lg {
-                font-size: 3.5rem;
-            }
-        }
-    </style>
+    <!-- 一览画面精简样式（共用，含子窗体） -->
+    <link th:href="@{/css/kn-list-simple.css}" rel="stylesheet">
 
     <link href="dashboard.css" th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
 </head>
@@ -38,69 +24,104 @@
 
     <div th:replace="~{commons/bar::topbar}"></div><!-- thymeleaf 公共片段的抽取和引用：在此引用抽取的片段 -->
     <div class="container-fluid">
-        <div class="row">"
+        <div class="row">
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_stu_001_link_active')}"></div>
             <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
+
+                <!-- 标题条：画面名 + 新规/变更 + 返回一览 -->
+                <div class="page-header">
+                    <div>
+                        <h2>学生基本信息 · <span th:text="${selectedinfo!=null} ? '变更' : '新规'">新规</span></h2>
+                        <span class="page-desc">填写后点「保存」</span>
+                    </div>
+                    <a class="btn-back" th:href="@{/kn_stu_001_all}">← 返回一览</a>
+                </div>
+
                 <!-- 显示错误消息 -->
-                <div th:if="${errorMessageList}" class="alert alert-danger" role="alert">
+                <div th:if="${errorMessageList}" class="alert alert-danger mt-3" role="alert">
                     <div th:each="errorMessage : ${errorMessageList}">
                         <p th:text="${errorMessage}"></p>
                     </div>
                 </div>
+
                 <form th:action="@{/kn_stu_001}" method="post">
                     <input type="hidden" name="_method" value="put" th:if="${selectedinfo!=null}" />
-                    <br>
-                    <div class="form-group"><br> <label>学生编号</label> <input name="stuId" type="text"
-                            class="form-control" placeholder="システム自動採番、入力不可" readonly
-                            th:value="${selectedinfo!=null}?${selectedinfo.stuId}"></div>
-                    <div class="form-group"><br>
-                        <label>学生姓名</label>
-                        <input name="stuName" type="text" class="form-control" placeholder=""
-                            th:value="${selectedinfo!=null}?${selectedinfo.stuName}">
+                    <div class="form-card">
+                        <div class="form-grid">
+                            <div class="form-field">
+                                <label>学生编号</label>
+                                <input name="stuId" type="text" class="form-control" placeholder="系统自动编号，不可输入" readonly
+                                    th:value="${selectedinfo!=null}?${selectedinfo.stuId}">
+                            </div>
+                            <div class="form-field">
+                                <label>学生姓名 <span class="required">*</span></label>
+                                <input name="stuName" type="text" class="form-control" placeholder=""
+                                    th:value="${selectedinfo!=null}?${selectedinfo.stuName}">
+                            </div>
+                            <div class="form-field">
+                                <label>昵称</label>
+                                <input name="nikName" type="text" class="form-control" placeholder=""
+                                    th:value="${selectedinfo!=null}?${selectedinfo.nikName}">
+                            </div>
+                            <div class="form-field">
+                                <label>性别 <span class="required">*</span></label>
+                                <select name="gender" class="form-control">
+                                    <option value="" disabled selected>请选择</option>
+                                    <option th:value="1" th:selected="${selectedinfo != null and selectedinfo.gender == 1}">男</option>
+                                    <option th:value="2" th:selected="${selectedinfo != null and selectedinfo.gender == 2}">女</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label>出生日</label>
+                                <input name="birthday" type="text" class="form-control" placeholder=""
+                                    th:value="${selectedinfo!=null}?${selectedinfo.birthday}">
+                            </div>
+                            <div class="form-field">
+                                <label>电话号码1</label>
+                                <input name="tel1" type="text" class="form-control" placeholder=""
+                                    th:value="${selectedinfo!=null}?${selectedinfo.tel1}">
+                            </div>
+                            <div class="form-field">
+                                <label>电话号码2</label>
+                                <input name="tel2" type="text" class="form-control" placeholder=""
+                                    th:value="${selectedinfo!=null}?${selectedinfo.tel2}">
+                            </div>
+                            <div class="form-field">
+                                <label>电话号码3</label>
+                                <input name="tel3" type="text" class="form-control" placeholder=""
+                                    th:value="${selectedinfo!=null}?${selectedinfo.tel3}">
+                            </div>
+                            <div class="form-field">
+                                <label>电话号码4</label>
+                                <input name="tel4" type="text" class="form-control" placeholder=""
+                                    th:value="${selectedinfo!=null}?${selectedinfo.tel4}">
+                            </div>
+                            <div class="form-field">
+                                <label>邮政编码</label>
+                                <input name="postCode" type="text" class="form-control" placeholder=""
+                                    th:value="${selectedinfo!=null}?${selectedinfo.postCode}">
+                            </div>
+                            <div class="form-field full">
+                                <label>住址</label>
+                                <input name="address" type="text" class="form-control" placeholder=""
+                                    th:value="${selectedinfo!=null}?${selectedinfo.address}">
+                            </div>
+                            <div class="form-field">
+                                <label>介绍人</label>
+                                <input name="introducer" type="text" class="form-control" placeholder=""
+                                    th:value="${selectedinfo!=null}?${selectedinfo.introducer}">
+                            </div>
+                            <div class="form-field">
+                                <label>删除标志</label>
+                                <input name="delFlg" type="text" class="form-control" placeholder="" readonly
+                                    th:value="${selectedinfo!=null}?${selectedinfo.delFlg}">
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-save">保存</button>
+                            <a class="btn btn-cancel" th:href="@{/kn_stu_001_all}">取消</a>
+                        </div>
                     </div>
-                    <div class="form-group"><br>
-                        <label>昵称</label>
-                        <input name="nikName" type="text" class="form-control" placeholder=""
-                            th:value="${selectedinfo!=null}?${selectedinfo.nikName}">
-                    </div>
-                    <div class="form-group"><br>
-                        <label>性別</label>
-                        <select name="gender" class="form-control">
-                            <option value="" disabled selected>请选择</option>
-                            <option th:value="1" th:selected="${selectedinfo != null and selectedinfo.gender == 1}">男
-                            </option>
-                            <option th:value="2" th:selected="${selectedinfo != null and selectedinfo.gender == 2}">女
-                            </option>
-                        </select>
-                    </div>
-                    <div class="form-group"><br> <label>出生日</label> <input name="birthday" type="text"
-                            class="form-control" placeholder=""
-                            th:value="${selectedinfo!=null}?${selectedinfo.birthday}"></div>
-                    <div class="form-group"><br> <label>電話编号１</label> <input name="tel1" type="text"
-                            class="form-control" placeholder="" th:value="${selectedinfo!=null}?${selectedinfo.tel1}">
-                    </div>
-                    <div class="form-group"><br> <label>電話编号２</label> <input name="tel2" type="text"
-                            class="form-control" placeholder="" th:value="${selectedinfo!=null}?${selectedinfo.tel2}">
-                    </div>
-                    <div class="form-group"><br> <label>電話编号３</label> <input name="tel3" type="text"
-                            class="form-control" placeholder="" th:value="${selectedinfo!=null}?${selectedinfo.tel3}">
-                    </div>
-                    <div class="form-group"><br> <label>電話编号４</label> <input name="tel4" type="text"
-                            class="form-control" placeholder="" th:value="${selectedinfo!=null}?${selectedinfo.tel4}">
-                    </div>
-                    <div class="form-group"><br> <label>住所</label> <input name="address" type="text"
-                            class="form-control" placeholder=""
-                            th:value="${selectedinfo!=null}?${selectedinfo.address}"></div>
-                    <div class="form-group"><br> <label>郵便编号</label> <input name="postCode" type="text"
-                            class="form-control" placeholder=""
-                            th:value="${selectedinfo!=null}?${selectedinfo.postCode}"></div>
-                    <div class="form-group"><br> <label>紹介者</label> <input name="introducer" type="text"
-                            class="form-control" placeholder=""
-                            th:value="${selectedinfo!=null}?${selectedinfo.introducer}"></div>
-                    <div class="form-group"><br> <label>削除フラグ</label> <input name="delFlg" type="text"
-                            class="form-control" placeholder="" readonly
-                            th:value="${selectedinfo!=null}?${selectedinfo.delFlg}"></div>
-                    <button type="submit" class="btn btn-primary" th:text="保存"></button>
                 </form>
             </main>
         </div>

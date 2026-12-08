@@ -4,9 +4,11 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <title>Dashboard Template · Bootstrap</title>
+    <title>学生档案</title>
     <link href="../assets/dist/css/bootstrap.css" th:href="@{/webjars/bootstrap/4.5.0/css/bootstrap.css}"
         rel="stylesheet">
+    <!-- 一览画面精简样式（共用，含子窗体） -->
+    <link th:href="@{/css/kn-list-simple.css}" rel="stylesheet">
     <link href="dashboard.css" th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
     <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
 </head>
@@ -17,6 +19,16 @@
         <div class="row">
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_studoc_001_link_active')}"></div><!-- サイドバー部分 -->
             <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
+
+                <!-- 标题条：画面名 + 新规/变更 + 返回一览 -->
+                <div class="page-header">
+                    <div>
+                        <h2>学生档案 · <span th:text="${isAddNewMode} ? '新规' : '变更'">新规</span></h2>
+                        <span class="page-desc">填写后点「保存」</span>
+                    </div>
+                    <a class="btn-back" th:href="@{/kn_studoc_001_all}">← 返回一览</a>
+                </div>
+
                 <!-- 显示错误消息 -->
                 <div th:if="${errorMessageList}" class="alert alert-danger" role="alert">
                     <div th:each="errorMessage : ${errorMessageList}">
@@ -25,11 +37,12 @@
                 </div>
                 <form th:action="@{/kn_studoc_001}" method="post">
                     <input type="hidden" name="_method" value="put" th:if="${selectedStuDoc!=null}" />
-                    <br>
+                    <div class="form-card">
+                        <div class="form-grid">
                     <!-- 新規登録 模式下 学生姓名用 下拉列表框显示 -->
-                    <!-- <div class="form-group" th:if="${isAddNewMode}"> -->
-                    <div class="form-group" th:if="${isAddNewMode}">
-                        <label>学生姓名</label>
+                    <!-- <div class="form-field" th:if="${isAddNewMode}"> -->
+                    <div class="form-field" th:if="${isAddNewMode}">
+                        <label>学生姓名 <span class="required">*</span></label>
                         <select class="form-control" name="stuId" id="studentSelect">
                             <option value="">请选择</option>
                             <option th:each="element : ${stuMap}" th:value="${element.key}" th:utext="${element.value}"
@@ -38,18 +51,16 @@
                         </select>
                     </div>
                     <!-- 変更編集 模式下 学生姓名用 文本框且readonly显示 -->
-                    <!-- <div class="form-group" th:if="${!isAddNewMode}"> -->
-                    <div class="form-group" th:if="${!isAddNewMode}">
+                    <!-- <div class="form-field" th:if="${!isAddNewMode}"> -->
+                    <div class="form-field" th:if="${!isAddNewMode}">
                         <label>学生姓名</label>
                         <input name="stuName" type="text" class="form-control" th:value="${selectedStuDoc.stuName}"
                             readonly>
                         <input name="stuId" type="hidden" class="form-control" th:value="${selectedStuDoc.stuId}">
                     </div>
-                    <br>
-
                     <!-- 新規登録 模式下 科目名称用 下拉列表框显示 -->
-                    <div class="form-group" th:if="${isAddNewMode}">
-                        <label for="subjectSelect">科目名称</label>
+                    <div class="form-field" th:if="${isAddNewMode}">
+                        <label for="subjectSelect">科目名称 <span class="required">*</span></label>
                         <select class="form-control" id="subjectSelect" name="subjectId">
                             <option value="">请选择</option>
                             <option th:each="subject : ${subjects}" th:value="${subject.subjectId}"
@@ -58,33 +69,30 @@
                         </select>
                     </div>
                     <!-- 変更編集 模式下 科目名称用 文本框且readonly显示 -->
-                    <div class="form-group" th:if="${!isAddNewMode}">
+                    <div class="form-field" th:if="${!isAddNewMode}">
                         <label>科目名称</label>
                         <input name="subjectName" type="text" class="form-control"
                             th:value="${selectedStuDoc.subjectName}" readonly>
                         <input name="subjectId" type="hidden" th:value="${selectedStuDoc.subjectId}">
                         <input name="delFlg" type="hidden" th:value="${selectedStuDoc.delFlg}">
                     </div>
-                    <br>
                     <!-- 新規登録 模式下 子科目名称 下拉列表框 -->
-                    <div class="form-group" th:if="${isAddNewMode}">
-                        <label for="subSubjectSelect">子科目名称</label>
+                    <div class="form-field" th:if="${isAddNewMode}">
+                        <label for="subSubjectSelect">子科目名称 <span class="required">*</span></label>
                         <select class="form-control" id="subSubjectSelect" name="subjectSubId">
                             <option value="">请选择</option>
                         </select>
                     </div>
                     <!-- 変更編集 模式下 科目名称用 文本框且readonly显示 -->
-                    <div class="form-group" th:if="${!isAddNewMode}">
+                    <div class="form-field" th:if="${!isAddNewMode}">
                         <label>子科目名称</label>
                         <input name="subjectSubName" type="text" class="form-control"
                             th:value="${selectedStuDoc.subjectSubName}" readonly>
                         <input name="subjectSubId" type="hidden" th:value="${selectedStuDoc.subjectSubId}">
                     </div>
-
-                    <br>
                     <!-- 新規登録 模式下 调整日期用 日期控件显示 -->
-                    <div class="form-group" th:if="${isAddNewMode}">
-                        <label>科目升级变动日期(从指定月的1日开始算起)</label>
+                    <div class="form-field" th:if="${isAddNewMode}">
+                        <label>科目升级变动日期(从指定月的1日开始算起) <span class="required">*</span></label>
                         <input id="adjustedDateMonth" type="month" class="form-control" placeholder="" th:value="${selectedStuDoc != null && selectedStuDoc.adjustedDate != null ?
                                     #dates.format(selectedStuDoc.adjustedDate, 'yyyy-MM') 
                                 : #dates.format(#dates.createToday(), 'yyyy-MM')}">
@@ -92,7 +100,7 @@
                     </div>
 
                     <!-- 変更編集 模式下 调整日期用 日期控件显示 -->
-                    <div class="form-group" th:if="${!isAddNewMode}"><br>
+                    <div class="form-field" th:if="${!isAddNewMode}">
                         <label>科目升级变动日期</label>
                         <input id="adjustedDate" name="adjustedDate" type="text" class="form-control" readonly th:value="${selectedStuDoc != null && selectedStuDoc.adjustedDate != null ?
                                  #dates.format(selectedStuDoc.adjustedDate, 'yyyy-MM-dd') 
@@ -100,9 +108,9 @@
                     </div>
 
                     <!-- Radio button -->
-                    <br>
+                    <div class="form-field full">
                     <label>科目支付方式</label>
-                    <div class="card" style="padding: 20px; border-radius: 10px;">
+                    <div class="card" style="padding: 10px 14px; border-radius: 8px;">
                         <div class="d-flex align-items-center gap-2" style="padding-left: 10px;">
                             <div class="form-check">
                                 <input class="form-check-input" type="radio" name="payStyle" value="1" id="payStyleMonthly"
@@ -118,10 +126,10 @@
                             </div>
                         </div>
                     </div>
-                    <br>
+                    </div>
 
                     <!-- 年度计划总课时 - 新增的字段 -->
-                    <div class="form-group" id="yearLsnCntGroup">
+                    <div class="form-field" id="yearLsnCntGroup">
                         <label>年度计划总课时</label>
                         <!-- 新规登录模式：普通文本框 -->
                         <div th:if="${isAddNewMode}">
@@ -139,10 +147,9 @@
                             </div>
                         </div>
                     </div>
-                    <br>
-
                     <!-- 新规登陆，变更编辑 下拉列表框 选择学生上课时长 -->
-                    <div class="form-group"><label>课程时长</label>
+                    <div class="form-field">
+                        <label>课程时长 <span class="required">*</span></label>
                         <select class="form-control" name="minutesPerLsn">
                             <option value="">请选择上课时长 </option>
                             <option th:selected="${selectedStuDoc!=null}?${selectedStuDoc.minutesPerLsn}==${element}"
@@ -150,16 +157,15 @@
                             </option>
                         </select>
                     </div>
-                    <br>
                     <!-- 変更編集 模式下 显示当前科目的标准价格 -->
-                    <!-- <div class="form-group">
+                    <!-- <div class="form-field">
                     <label>標準価格</label> 
                     <input id="subjectPrice" 
                            name="lessonFee" type="text" class="form-control" 
                            readonly th:value="${selectedStuDoc!=null}?${selectedStuDoc.lessonFee}">
                 </div> -->
-                    <div class="form-group">
-                        <label>標準価格</label>
+                    <div class="form-field">
+                        <label>标准价格</label>
                         <div class="input-group">
                             <input id="subjectPrice" name="lessonFee" type="text" class="form-control" readonly
                                 th:value="${selectedStuDoc != null ? selectedStuDoc.lessonFee : ''}">
@@ -170,12 +176,16 @@
                             </div>
                         </div>
                     </div>
-                    <br>
-                    <div class="form-group"> <label>調整価格</label>
+                    <div class="form-field"> <label>调整价格</label>
                         <input name="lessonFeeAdjusted" type="text" class="form-control" placeholder=""
                             th:value="${selectedStuDoc!=null}?${selectedStuDoc.lessonFeeAdjusted}:'0.00'">
                     </div>
-                    <button type="submit" class="btn btn-primary">保存</button>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-save">保存</button>
+                            <a class="btn btn-cancel" th:href="@{/kn_studoc_001_all}">取消</a>
+                        </div>
+                    </div>
                 </form>
             </main>
         </div>
