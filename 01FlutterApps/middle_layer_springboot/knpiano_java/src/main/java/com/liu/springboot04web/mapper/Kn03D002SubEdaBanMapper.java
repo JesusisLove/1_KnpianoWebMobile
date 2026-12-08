@@ -15,15 +15,30 @@ public interface Kn03D002SubEdaBanMapper  {
     public List<Kn03D002SubEdaBanBean> getSubEdaList(@Param("subId")String subId);
 
     public Kn03D002SubEdaBanBean getInfoById(@Param("subId")String subId, 
-                                                @Param("edabanId") String edabanId);
+                                                @Param("edabanId") String edabanId,
+                                                @Param("year") int year);
 
-    // 根据特定条模糊检索学生档案信息
-    public List<Kn03D002SubEdaBanBean> searchEdaSubject(@Param("params") Map<String, Object> queryparams);
+    // 子科目画面一览：按年度
+    public List<Kn03D002SubEdaBanBean> getInfoListByYear(@Param("year") int year);
+
+    // 子科目画面年度下拉框：表里存在的全部年度 + 当前年度
+    public List<Integer> getYearList();
+
+    // 当前年度（与视图同一口径：MySQL 的 YEAR(CURDATE())）
+    public int getCurrentYear();
+
+    // 子科目历史价格：指定科目的所有年度记录（查表，视图只有当前年度）
+    public List<Kn03D002SubEdaBanBean> getPriceHistoryBySubject(@Param("subId") String subId);
+
+    // 根据特定条模糊检索学生档案信息（按年度）
+    public List<Kn03D002SubEdaBanBean> searchEdaSubject(@Param("params") Map<String, Object> queryparams,
+                                                        @Param("year") int year);
                                                 
     public void updateInfo(Kn03D002SubEdaBanBean bean);
     public void insertInfo(Kn03D002SubEdaBanBean bean);
     public void deleteInfo(@Param("subId")String subId, 
-                           @Param("edabanId") String edabanId);
+                           @Param("edabanId") String edabanId,
+                           @Param("year") int year);
 
     // 执行数据库存储过程
     public void callProcedure(Map<String, Integer> map);

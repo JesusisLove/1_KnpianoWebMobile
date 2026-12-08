@@ -51,9 +51,9 @@ https://mybatis.org/mybatis-3/getting-started.html
             INNER JOIN 
                 t_mst_subject sub ON sche.subject_id = sub.subject_id
             INNER JOIN
-                t_info_subject_edaban oldEda ON oldEda.subject_id = sche.subject_id AND oldEda.subject_sub_id = sche.old_subject_sub_id
+                v_info_subject_edaban oldEda ON oldEda.subject_id = sche.subject_id AND oldEda.subject_sub_id = sche.old_subject_sub_id
             INNER JOIN
-                t_info_subject_edaban newEda ON newEda.subject_id = sche.subject_id AND newEda.subject_sub_id = sche.new_subject_sub_id
+                v_info_subject_edaban newEda ON newEda.subject_id = sche.subject_id AND newEda.subject_sub_id = sche.new_subject_sub_id
             INNER JOIN
                 v_info_lesson lsn ON sche.lesson_id = lsn.lesson_id
         ) pullDownName

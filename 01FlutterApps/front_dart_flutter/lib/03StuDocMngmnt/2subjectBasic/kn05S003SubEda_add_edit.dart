@@ -20,6 +20,8 @@ class SubjectEdaAddEdit extends StatefulWidget {
   final Color knBgColor;
   final Color knFontColor;
   late String pagePath;
+  // 从价格历史画面打开时为 true：保存后只回到价格历史
+  final bool fromPriceHistory;
 
   // titleName を追加
   late final String titleName;
@@ -32,6 +34,7 @@ class SubjectEdaAddEdit extends StatefulWidget {
     required this.knBgColor,
     required this.knFontColor,
     required this.pagePath,
+    this.fromPriceHistory = false,
   }) {
     // 在构造体内将 titleName 初期化
     titleName = "科目級別情報（$showMode）";
@@ -49,6 +52,7 @@ class _SubjectEdaAddEditState extends State<SubjectEdaAddEdit> {
   String? subjectSubName;
   double? subjectPrice;
   int? delFlg;
+  int? subjectYear; // 保存到哪一年；新规时为 null（后端按当前年度）
 
   final _formKey = GlobalKey<FormState>();
   final TextEditingController _subjectEdaSubNameController =
@@ -78,6 +82,7 @@ class _SubjectEdaAddEditState extends State<SubjectEdaAddEdit> {
       subjectPrice = widget.subjectEda!.subjectPrice;
 
       delFlg = widget.subjectEda!.delFlg;
+      subjectYear = widget.subjectEda!.subjectYear;
       _subjectEdaSubNameController.text = widget.subjectEda!.subjectSubName;
       _subjectEdaPriceController.text =
           widget.subjectEda!.subjectPrice.toStringAsFixed(2);
@@ -186,6 +191,17 @@ class _SubjectEdaAddEditState extends State<SubjectEdaAddEdit> {
           padding: const EdgeInsets.all(16.0),
           child: Column(
             children: [
+              // 年度（只读）：修改只动这一年
+              if (subjectYear != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12.0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('年度：$subjectYear年度',
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold)),
+                  ),
+                ),
               FormFields.createTextFormField(
                 inputFocusNode: _subjectEdaSubNameFocusNode,
                 inputLabelText: '科目级别名称',
@@ -289,20 +305,27 @@ class _SubjectEdaAddEditState extends State<SubjectEdaAddEdit> {
             'subjectSubName': subjectSubName,
             'subjectPrice': subjectPrice,
             'delFlg': delFlg,
+            'subjectYear': subjectYear,
           }),
         );
 
         dismiss();
         if (response.statusCode == 200) {
-          // C类：成功提示（确定后返回一览画面）
+          // C类：成功提示
+          // 从价格历史打开：只关编辑画面，回到价格历史
+          // 从科目级别一览打开：保持原动作（回到科目基本信息）
           if (mounted) {
             KnDialog.showInfo(
               context, widget.knBgColor, widget.knFontColor,
               KnMsg.i.titleSubmitSuccess,
               KnMsg.i.successSubjectSave,
               onConfirm: () {
-                Navigator.of(context).pop();
-                Navigator.of(context).pop(true);
+                if (widget.fromPriceHistory) {
+                  Navigator.of(context).pop(true);
+                } else {
+                  Navigator.of(context).pop();
+                  Navigator.of(context).pop(true);
+                }
               },
             );
           }

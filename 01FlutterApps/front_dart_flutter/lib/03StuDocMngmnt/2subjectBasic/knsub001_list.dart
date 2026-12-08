@@ -10,6 +10,7 @@ import '../../Constants.dart';
 import '../2subjectBasic/kn05S003SubEda_list.dart';
 import 'KnSub001Bean.dart';
 import 'knsub001_add_edit.dart';
+import 'kn05S003SubEda_priceHistory.dart';
 import '../../CommonProcess/customUI/KnLoadingIndicator.dart'; // 导入自定义加载指示器
 
 // ignore: must_be_immutable
@@ -279,6 +280,28 @@ class _SubjectViewPageState extends State<SubjectViewPage> {
                             ),
                           );
                         },
+                      );
+                    },
+            ),
+
+            // 子科目历史价格按钮
+            IconButton(
+              icon: const Icon(Icons.show_chart, color: Colors.blue),
+              tooltip: '子科目历史价格',
+              onPressed: _isLoading
+                  ? null // 如果正在加载，禁用按钮
+                  : () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => Kn05S003SubEdaPriceHistory(
+                            subjectId: subject.subjectId,
+                            subjectName: subject.subjectName,
+                            knBgColor: widget.knBgColor,
+                            knFontColor: widget.knFontColor,
+                            pagePath: widget.subtitle,
+                          ),
+                        ),
                       );
                     },
             ),

@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <title>子科目历史价格</title>
+
+    <!-- Bootstrap core CSS -->
+    <link th:href="@{/webjars/bootstrap/4.5.0/css/bootstrap.css}" rel="stylesheet">
+    <style>
+        /* 白底区域：折线图、价格表 */
+        .panel-section {
+            background: white;
+            border: 1px solid #e3e8ec;
+            border-radius: 12px;
+            padding: 16px 20px;
+            margin: 14px 0;
+        }
+
+        .panel-section h5 {
+            font-size: 15px;
+            font-weight: 700;
+            color: #085041;
+            margin-bottom: 12px;
+        }
+
+        /* 子科目前面的小圆点（与线的颜色一致） */
+        .color-mark {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 6px;
+            vertical-align: middle;
+        }
+
+        /* 表头的全选、每行的勾选 */
+        /* 当前年度、未来年度的价格可以点：加下划线，颜色跟着该行文字走 */
+        .price-table a.edit-price {
+            color: inherit;
+            text-decoration: underline;
+        }
+
+        .price-table input[type="checkbox"] {
+            margin-right: 8px;
+            vertical-align: middle;
+            cursor: pointer;
+        }
+
+        .chart-box {
+            position: relative;
+            height: 400px;
+        }
+
+        /* 价格表 */
+        .price-table th,
+        .price-table td {
+            text-align: center;
+            vertical-align: middle;
+            white-space: nowrap;
+        }
+
+        .price-table thead th {
+            background: #1D9E75;
+            color: white;
+            border-color: #0F6E56;
+        }
+
+        .price-table th.sub-name,
+        .price-table td.sub-name {
+            text-align: left;
+            font-weight: 600;
+        }
+
+        /* 子科目列固定在左边，只滑动年度列。
+           固定的格子要有自己的底色，否则滑动时年度列会从下面透出来：
+           表头照用绿色；明细按斑马纹，单数行浅灰（= 白底 + table-striped 的 5% 黑）、双数行白色 */
+        .price-table th.sub-name,
+        .price-table td.sub-name {
+            position: sticky;
+            left: 0;
+            z-index: 1;
+            box-shadow: 2px 0 4px rgba(0, 0, 0, 0.12); /* 右边一道阴影，滑动时分得清 */
+        }
+
+        .price-table thead th.sub-name {
+            z-index: 2;
+        }
+
+        .price-table tbody td.sub-name {
+            background: #ffffff;
+        }
+
+        .price-table tbody tr:nth-of-type(odd) td.sub-name {
+            background: #f2f2f2;
+        }
+
+        .no-data {
+            text-align: center;
+            font-size: 18px;
+            font-weight: 600;
+            color: #636e72;
+            padding: 40px 0;
+        }
+    </style>
+    <!-- 一览画面精简样式（共用） -->
+    <link th:href="@{/css/kn-list-simple.css}" rel="stylesheet">
+    <link th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
+</head>
+
+<body>
+    <div th:replace="~{commons/bar::topbar}"></div>
+    <div class="container-fluid">
+        <div class="row">
+            <div th:replace="~{commons/bar::sidebar(activeUri='kn_sub_001_link_active')}"></div>
+            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
+
+                <!-- 标题条：标题 + 说明 + 返回 -->
+                <div class="page-header">
+                    <div>
+                        <h2>子科目历史价格（<span th:text="${subjectName}"></span>）</h2>
+                        <span class="page-desc">勾选子科目画折线；当前和未来年度价格可点击修改</span>
+                    </div>
+                    <a class="btn-back" th:href="@{/kn_sub_001_all}">← 返回科目一览</a>
+                </div>
+
+                <!-- 没有记录时 -->
+                <div id="noDataSection" class="panel-section no-data" style="display: none;">
+                    该科目还没有子科目价格记录
+                </div>
+
+                <div id="dataSection" style="display: none;">
+                    <!-- 折线图 -->
+                    <div class="panel-section">
+                        <h5>年度价格变化</h5>
+                        <div class="chart-box">
+                            <canvas id="priceChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- 价格表 -->
+                    <div class="panel-section">
+                        <h5>价格表</h5>
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-striped table-sm price-table">
+                                <thead id="priceTableHead"></thead>
+                                <tbody id="priceTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!--Bootstrap core JavaScript-->
+    <script type="text/javascript" th:src="@{/webjars/jquery/3.5.1/jquery.slim.min.js}"></script>
+    <script type="text/javascript" th:src="@{/webjars/popper.js/1.16.0/umd/popper.min.js}"></script>
+    <script type="text/javascript" th:src="@{/webjars/bootstrap/4.5.0/js/bootstrap.min.js}"></script>
+    <script type="text/javascript" th:src="@{/webjars/chartjs/2.9.4/Chart.min.js}"></script>
+
+    <script th:inline="javascript">
+        // 指定科目的所有年度子科目记录（按子科目编号、年度排序）
+        var historyList = /*[[${historyList}]]*/[];
+        // 当前年度：当前年度和未来年度的价格可以点，点了进入子科目编辑画面；过去年度只能查看
+        var currentYear = /*[[${currentYear}]]*/0;
+        var editUrlBase = /*[[@{/kn_05s003_subject_edabn/}]]*/'';
+    </script>
+
+    <script>
+        // 线的颜色（按子科目的顺序循环使用）：选肉眼容易分开、白底上看得清的颜色
+        var COLORS = ['#e6194b', '#4363d8', '#3cb44b', '#f58231', '#911eb4', '#0aa1c4',
+            '#f032e6', '#9a6324', '#000075', '#808000', '#469990', '#800000',
+            '#808080', '#ff7f7f'];
+
+        var priceChart = null;
+
+        // 1. 全部年度：去重、从小到大
+        function buildYears(list) {
+            var years = [];
+            list.forEach(function (r) {
+                if (years.indexOf(r.subjectYear) < 0) {
+                    years.push(r.subjectYear);
+                }
+            });
+            years.sort(function (a, b) { return a - b; });
+            return years;
+        }
+
+        // 2. 按子科目编号分组（保持 SQL 返回的顺序）；名称取年度最大那条的名称
+        function buildGroups(list) {
+            var groups = [];
+            var index = {};
+            list.forEach(function (r) {
+                var g = index[r.subjectSubId];
+                if (!g) {
+                    g = { subjectId: r.subjectId, subId: r.subjectSubId, name: r.subjectSubName, nameYear: r.subjectYear, prices: {} };
+                    index[r.subjectSubId] = g;
+                    groups.push(g);
+                }
+                g.prices[r.subjectYear] = r.subjectPrice;
+                if (r.subjectYear >= g.nameYear) {
+                    g.name = r.subjectSubName;
+                    g.nameYear = r.subjectYear;
+                }
+            });
+            groups.forEach(function (g, i) {
+                g.color = COLORS[i % COLORS.length];
+                g.checked = false; // 画面刚打开时全部不勾
+            });
+            return groups;
+        }
+
+        function formatPrice(p) {
+            return '¥' + Number(p).toFixed(2);
+        }
+
+        // 纵轴：固定为 20 ～ 全部价格的最高价（往上取整到 10），不跟着勾选变
+        function calcMaxY(list) {
+            var max = 20;
+            list.forEach(function (r) {
+                if (r.subjectPrice > max) { max = r.subjectPrice; }
+            });
+            return Math.ceil(max / 10) * 10;
+        }
+
+        // 线尾标最新价格：每条勾选的线，在最后一个点的右边写上价格（与线同色）。
+        // 几个价格的位置挨得太近时，按上下顺序错开，避免字叠在一起。
+        var LABEL_GAP = 14;
+        var lastPriceLabelPlugin = {
+            afterDatasetsDraw: function (chart) {
+                var labels = [];
+                chart.data.datasets.forEach(function (ds, i) {
+                    var idx = -1;
+                    for (var k = ds.data.length - 1; k >= 0; k--) {
+                        if (ds.data[k] !== null) { idx = k; break; }
+                    }
+                    if (idx < 0) { return; }
+                    var pt = chart.getDatasetMeta(i).data[idx]._view;
+                    labels.push({ x: pt.x, y: pt.y, text: '¥' + Number(ds.data[idx]), color: ds.borderColor });
+                });
+                labels.sort(function (a, b) { return a.y - b.y; });
+                for (var j = 1; j < labels.length; j++) {
+                    if (labels[j].y - labels[j - 1].y < LABEL_GAP) {
+                        labels[j].y = labels[j - 1].y + LABEL_GAP;
+                    }
+                }
+                var ctx = chart.ctx;
+                ctx.save();
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textBaseline = 'middle';
+                labels.forEach(function (l) {
+                    ctx.fillStyle = l.color;
+                    ctx.fillText(l.text, l.x + 10, l.y);
+                });
+                ctx.restore();
+            }
+        };
+
+        // 3. 折线图：只画勾选中的子科目；没有记录的年度为 null。全部不勾时只剩坐标轴和表格线
+        function renderChart(groups, years, maxY) {
+            var datasets = groups.filter(function (g) { return g.checked; }).map(function (g) {
+                return {
+                    label: g.name,
+                    data: years.map(function (y) {
+                        return g.prices.hasOwnProperty(y) ? g.prices[y] : null;
+                    }),
+                    borderColor: g.color,
+                    backgroundColor: g.color,
+                    fill: false,
+                    lineTension: 0,
+                    pointRadius: 5,
+                    pointHoverRadius: 7
+                };
+            });
+
+            if (priceChart) {
+                priceChart.data.datasets = datasets;
+                priceChart.update();
+                return;
+            }
+
+            priceChart = new Chart(document.getElementById('priceChart'), {
+                type: 'line',
+                data: {
+                    labels: years.map(function (y) { return y + '年'; }),
+                    datasets: datasets
+                },
+                plugins: [lastPriceLabelPlugin],
+                options: {
+                    maintainAspectRatio: false,
+                    layout: { padding: { right: 56 } }, // 给线尾的价格留位置
+                    legend: { display: false }, // 用价格表的小圆点代替图例
+                    scales: {
+                        yAxes: [{
+                            ticks: { min: 20, max: maxY, stepSize: 10 }, // 纵轴从 20 起，最高价固定，每格 10
+                            scaleLabel: { display: true, labelString: '价格' }
+                        }],
+                        xAxes: [{
+                            scaleLabel: { display: true, labelString: '年度' }
+                        }]
+                    },
+                    tooltips: {
+                        callbacks: {
+                            label: function (item, data) {
+                                return data.datasets[item.datasetIndex].label + '：' + formatPrice(item.yLabel);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 勾上：整行文字变成圆点的颜色；取消：恢复原来的颜色
+        function paintRow(g) {
+            g.tr.style.color = g.checked ? g.color : '';
+        }
+
+        // 全选的状态跟着子科目变：全勾→勾，全不勾→不勾，部分勾→半选
+        function updateCheckAll(groups) {
+            var n = groups.filter(function (g) { return g.checked; }).length;
+            var all = document.getElementById('checkAll');
+            all.checked = (n === groups.length);
+            all.indeterminate = (n > 0 && n < groups.length);
+        }
+
+        // 4. 价格表：全部子科目；每行前面有勾选；没有记录的年度显示「－」
+        function renderTable(groups, years, maxY) {
+            // 价格表的年度列从新到旧排（最新年度紧挨子科目列）；图表仍按从旧到新
+            var tableYears = years.slice().reverse();
+            var head = '<tr><th class="sub-name"><input type="checkbox" id="checkAll">子科目</th>';
+            tableYears.forEach(function (y) { head += '<th>' + y + '年</th>'; });
+            head += '</tr>';
+            document.getElementById('priceTableHead').innerHTML = head;
+
+            var tbody = document.getElementById('priceTableBody');
+            tbody.innerHTML = '';
+            groups.forEach(function (g) {
+                var tr = document.createElement('tr');
+                var nameTd = document.createElement('td');
+                nameTd.className = 'sub-name';
+
+                var cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = g.checked;
+                cb.addEventListener('change', function () {
+                    g.checked = cb.checked;
+                    paintRow(g);
+                    updateCheckAll(groups);
+                    renderChart(groups, years, maxY);
+                });
+                g.cb = cb;
+
+                var mark = document.createElement('span');
+                mark.className = 'color-mark';
+                mark.style.background = g.color;
+
+                nameTd.appendChild(cb);
+                nameTd.appendChild(mark);
+                nameTd.appendChild(document.createTextNode(g.name));
+                tr.appendChild(nameTd);
+
+                tableYears.forEach(function (y) {
+                    var td = document.createElement('td');
+                    if (y >= currentYear && g.prices.hasOwnProperty(y)) {
+                        // 当前年度、未来年度的价格：点了进入编辑画面，保存后回到本画面
+                        var a = document.createElement('a');
+                        a.href = '#';
+                        a.className = 'edit-price';
+                        a.textContent = formatPrice(g.prices[y]);
+                        a.addEventListener('click', function (e) {
+                            e.preventDefault();
+                            saveChecked(groups);
+                            location.href = editUrlBase + g.subjectId + '/' + g.subId + '/' + y + '?returnTo=price_history';
+                        });
+                        td.appendChild(a);
+                    } else {
+                        td.textContent = g.prices.hasOwnProperty(y) ? formatPrice(g.prices[y]) : '－';
+                    }
+                    tr.appendChild(td);
+                });
+                g.tr = tr;
+                paintRow(g);
+                tbody.appendChild(tr);
+            });
+
+            // 点全选：现在全部勾着就全部取消，否则全部勾上
+            document.getElementById('checkAll').addEventListener('change', function () {
+                var allChecked = groups.every(function (g) { return g.checked; });
+                groups.forEach(function (g) {
+                    g.checked = !allChecked;
+                    g.cb.checked = g.checked;
+                    paintRow(g);
+                });
+                updateCheckAll(groups);
+                renderChart(groups, years, maxY);
+            });
+            updateCheckAll(groups);
+        }
+
+        // 去编辑画面之前，记下勾选中的子科目；保存后回来（地址带 keep=1）时照原样勾上
+        var CHECKED_KEY = 'priceHistoryChecked:' + location.pathname;
+        function saveChecked(groups) {
+            var ids = groups.filter(function (g) { return g.checked; }).map(function (g) { return g.subId; });
+            sessionStorage.setItem(CHECKED_KEY, JSON.stringify(ids));
+        }
+        function restoreChecked(groups) {
+            var saved = sessionStorage.getItem(CHECKED_KEY);
+            sessionStorage.removeItem(CHECKED_KEY);
+            if (!saved || new URLSearchParams(location.search).get('keep') !== '1') { return; }
+            var ids = JSON.parse(saved);
+            groups.forEach(function (g) { g.checked = ids.indexOf(g.subId) >= 0; });
+        }
+
+        (function init() {
+            if (!historyList || historyList.length === 0) {
+                document.getElementById('noDataSection').style.display = 'block';
+                return;
+            }
+            document.getElementById('dataSection').style.display = 'block';
+
+            var years = buildYears(historyList);
+            var groups = buildGroups(historyList);
+            var maxY = calcMaxY(historyList);
+            restoreChecked(groups);
+            renderChart(groups, years, maxY);
+            renderTable(groups, years, maxY);
+        })();
+    </script>
+</body>
+
+</html>

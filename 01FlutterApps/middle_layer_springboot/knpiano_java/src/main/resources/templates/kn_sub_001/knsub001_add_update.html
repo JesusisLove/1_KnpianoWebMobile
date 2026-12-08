@@ -7,28 +7,14 @@
     <meta name="description" content="">
     <meta name="author" content="Mark Otto, Jacob Thornton, and Bootstrap contributors">
     <meta name="generator" content="Jekyll v4.0.1">
-    <title>Dashboard Template · Bootstrap</title>
+    <title>科目基本信息</title>
 
     <link rel="canonical" href="https://getbootstrap.com/docs/4.5/examples/dashboard/">
 
     <link href="../assets/dist/css/bootstrap.css" th:href="@{/webjars/bootstrap/4.5.0/css/bootstrap.css}"
         rel="stylesheet">
-    <style>
-        .bd-placeholder-img {
-            font-size: 1.125rem;
-            text-anchor: middle;
-            -webkit-user-select: none;
-            -moz-user-select: none;
-            -ms-user-select: none;
-            user-select: none;
-        }
-
-        @media (min-width: 768px) {
-            .bd-placeholder-img-lg {
-                font-size: 3.5rem;
-            }
-        }
-    </style>
+    <!-- 一览画面精简样式（共用，含子窗体） -->
+    <link th:href="@{/css/kn-list-simple.css}" rel="stylesheet">
 
     <link href="dashboard.css" th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
 </head>
@@ -40,6 +26,16 @@
         <div class="row">
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_sub_001_link_active')}"></div>
             <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
+
+                <!-- 标题条：画面名 + 新规/变更 + 返回一览 -->
+                <div class="page-header">
+                    <div>
+                        <h2>科目基本信息 · <span th:text="${selectedSubject!=null} ? '变更' : '新规'">新规</span></h2>
+                        <span class="page-desc">填写后点「保存」</span>
+                    </div>
+                    <a class="btn-back" th:href="@{/kn_sub_001_all}">← 返回一览</a>
+                </div>
+
                 <!-- 显示错误消息 -->
                 <div th:if="${errorMessageList}" class="alert alert-danger" role="alert">
                     <div th:each="errorMessage : ${errorMessageList}">
@@ -48,31 +44,41 @@
                 </div>
                 <form th:action="@{/kn_sub_001}" method="post">
                     <input type="hidden" name="_method" value="put" th:if="${selectedSubject!=null}" />
-                    <br>
-                    <div class="form-group"><br> <label>科目ID</label> <input name="subjectId" type="text"
-                            class="form-control" placeholder="システム自動採番、入力不可" readonly
-                            th:value="${selectedSubject!=null}?${selectedSubject.subjectId}"></div>
-                    <div class="form-group"><br> <label>科目名</label> <input name="subjectName" type="text"
-                            class="form-control" placeholder=""
-                            th:value="${selectedSubject!=null}?${selectedSubject.subjectName}"></div>
-                    <button type="submit" class="btn btn-primary">保存</button>
+                    <div class="form-card">
+                        <div class="form-grid">
+                            <div class="form-field">
+                                <label>科目ID</label>
+                                <input name="subjectId" type="text" class="form-control" placeholder="系统自动编号，不可输入" readonly
+                                    th:value="${selectedSubject!=null}?${selectedSubject.subjectId}">
+                            </div>
+                            <div class="form-field">
+                                <label>科目名 <span class="required">*</span></label>
+                                <input name="subjectName" type="text" class="form-control" placeholder=""
+                                    th:value="${selectedSubject!=null}?${selectedSubject.subjectName}">
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-save">保存</button>
+                            <a class="btn btn-cancel" th:href="@{/kn_sub_001_all}">取消</a>
+                        </div>
+                    </div>
                 </form>
                 <br>
                 <div id="form2" style="display:none;">
-                    <button class="btn btn-primary" onclick="showForm3()">新規</button>
+                    <button class="btn btn-primary" onclick="showForm3()">新规</button>
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>子科目编号</th>
                                 <th>子科目名称</th>
-                                <th>価格</th>
+                                <th>价格</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr th:each="subjectEdaban : ${subjectEdabanList}">
                                 <td th:text="${subjectEdaban.subjectSubId}">子科目编号</td>
                                 <td th:text="${subjectEdaban.subjectSubName}">子科目名称</td>
-                                <td th:text="${subjectEdaban.subjectPrice}">価格</td>
+                                <td th:text="${subjectEdaban.subjectPrice}">价格</td>
                             </tr>
                         </tbody>
                     </table>
@@ -82,7 +88,7 @@
                     <form th:action="@{/kn_sub_001_edaban}" method="post">
                         <div class="form-group"><br>
                             <label>子科目编号</label>
-                            <input name="subjectSubId" type="text" class="form-control" placeholder="システム自動採番、入力不可"
+                            <input name="subjectSubId" type="text" class="form-control" placeholder="系统自动编号，不可输入"
                                 readonly>
                         </div>
                         <div class="form-group"><br>
@@ -90,7 +96,7 @@
                             <input name="subjectSubName" type="text" class="form-control" placeholder="">
                         </div>
                         <div class="form-group"><br>
-                            <label>価格</label>
+                            <label>价格</label>
                             <input name="subjectPrice" type="text" class="form-control" placeholder="">
                         </div>
 

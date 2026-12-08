@@ -64,7 +64,7 @@ https://mybatis.org/mybatis-3/getting-started.html
         FROM       v_info_all_extra_lsns allextra
         INNER JOIN t_mst_student stu ON allextra.stu_id = stu.stu_id
         INNER JOIN t_mst_subject sub ON allextra.subject_id = sub.subject_id
-        INNER JOIN t_info_subject_edaban eda ON allextra.subject_id = eda.subject_id
+        INNER JOIN v_info_subject_edaban eda ON allextra.subject_id = eda.subject_id
             AND allextra.subject_sub_id = eda.subject_sub_id
         INNER JOIN latest_subject_info_by_yyyymmdd doc
                 ON allextra.stu_id = doc.stu_id
@@ -151,7 +151,7 @@ https://mybatis.org/mybatis-3/getting-started.html
         FROM       v_info_all_extra_lsns allextra
         INNER JOIN t_mst_student stu ON allextra.stu_id = stu.stu_id
         INNER JOIN t_mst_subject sub ON allextra.subject_id = sub.subject_id
-        INNER JOIN t_info_subject_edaban eda ON allextra.subject_id = eda.subject_id
+        INNER JOIN v_info_subject_edaban eda ON allextra.subject_id = eda.subject_id
                                                         AND allextra.subject_sub_id = eda.subject_sub_id
         INNER JOIN latest_subject_info_by_yyyymmdd doc
                 ON allextra.stu_id = doc.stu_id
@@ -240,7 +240,7 @@ https://mybatis.org/mybatis-3/getting-started.html
             FROM v_info_all_extra_lsns allextra
             INNER JOIN t_mst_student stu ON allextra.stu_id = stu.stu_id
             INNER JOIN t_mst_subject sub ON allextra.subject_id = sub.subject_id
-            INNER JOIN t_info_subject_edaban eda ON allextra.subject_id = eda.subject_id 
+            INNER JOIN v_info_subject_edaban eda ON allextra.subject_id = eda.subject_id 
                                                 AND allextra.subject_sub_id = eda.subject_sub_id
             INNER JOIN latest_subject_info_by_yyyymmdd doc ON allextra.stu_id = doc.stu_id
                                               AND allextra.subject_id = doc.subject_id
@@ -302,7 +302,7 @@ https://mybatis.org/mybatis-3/getting-started.html
         FROM            v_info_all_extra_lsns allextra
         INNER JOIN      t_mst_student stu ON allextra.stu_id = stu.stu_id
         INNER JOIN      t_mst_subject sub ON allextra.subject_id = sub.subject_id
-        INNER JOIN      t_info_subject_edaban eda ON allextra.subject_id = eda.subject_id
+        INNER JOIN      v_info_subject_edaban eda ON allextra.subject_id = eda.subject_id
                                                  AND allextra.subject_sub_id = eda.subject_sub_id
         <!-- INNER JOIN      v_latest_subject_info_from_student_document doc
                                     ON allextra.stu_id = doc.stu_id
@@ -492,7 +492,7 @@ https://mybatis.org/mybatis-3/getting-started.html
             ON allextra.stu_id = stu.stu_id
         INNER JOIN t_mst_subject sub
             ON allextra.subject_id = sub.subject_id
-        INNER JOIN t_info_subject_edaban eda
+        INNER JOIN v_info_subject_edaban eda
             ON allextra.subject_id = eda.subject_id
            AND allextra.subject_sub_id = eda.subject_sub_id
         WHERE allextra.stu_id IN

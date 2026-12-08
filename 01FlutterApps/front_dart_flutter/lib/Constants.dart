@@ -186,6 +186,9 @@ class Constants {
 // 科目级别一览画面，点击“删除”按钮的url请求
   static const String subjectEdaDelete = '/liu/mb_kn_05s003_subject_edabn';
 
+// 科目一览画面，点击“子科目历史价格”按钮的url请求
+  static const String subjectEdaPriceHistory = '/liu/mb_kn_05s003_subject_edabn_history';
+
 //.......银行................................................................................
 // 银行一览画面，画面初期化的url请求
   static const String bankView = '/liu/mb_kn_03d003_bank_all';

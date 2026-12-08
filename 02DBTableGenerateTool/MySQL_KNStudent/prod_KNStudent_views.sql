@@ -15,6 +15,7 @@ VIEW `v_info_subject_edaban` AS
 		      ,eda.del_flg
 		      ,eda.create_date
 		      ,eda.update_date
+		      ,eda.subject_year
 		from 
 			t_info_subject_edaban eda
 		left join
@@ -22,6 +23,8 @@ VIEW `v_info_subject_edaban` AS
 		on eda.subject_id = sub.subject_id
 		and eda.del_flg = 0
 		and sub.del_flg = 0
+		-- 只返回当前年度（MySQL 系统日期所在年度）的子科目价格
+		where eda.subject_year = YEAR(CURDATE())
 		;
 
 -- 銀行基本情報マスタ

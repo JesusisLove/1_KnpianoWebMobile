@@ -14,396 +14,8 @@
     <!-- Bootstrap core CSS -->
     <link href="../assets/dist/css/bootstrap.css" th:href="@{/webjars/bootstrap/4.5.0/css/bootstrap.css}"
         rel="stylesheet">
-    <style>
-        body {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            min-height: 100vh;
-        }
-
-        .bd-placeholder-img {
-            font-size: 1.125rem;
-            text-anchor: middle;
-            -webkit-user-select: none;
-            -moz-user-select: none;
-            -ms-user-select: none;
-            user-select: none;
-        }
-
-        @media (min-width: 768px) {
-            .bd-placeholder-img-lg {
-                font-size: 3.5rem;
-            }
-        }
-
-        .container-fluid {
-            padding: 20px;
-        }
-
-        /* 页面标题样式 */
-        .page-title {
-            background: linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%);
-            color: white;
-            padding: 25px 35px;
-            border-radius: 15px;
-            margin: 20px 0;
-            box-shadow: 0 6px 20px rgba(255, 107, 107, 0.4);
-            border: 3px solid #ff3838;
-            text-align: center;
-        }
-
-        .page-title h2 {
-            margin: 0;
-            font-weight: 700;
-            font-size: 32px;
-            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
-        }
-
-        /* 业务说明区域样式 */
-        .business-description {
-            background: linear-gradient(135deg, #74b9ff 0%, #0984e3 100%);
-            border-radius: 12px;
-            padding: 20px;
-            margin: 20px 0;
-            box-shadow: 0 4px 15px rgba(116, 185, 255, 0.3);
-            border: 3px solid #0984e3;
-        }
-
-        .business-description p {
-            color: white;
-            font-weight: 600;
-            margin: 0;
-            font-size: 16px;
-            text-shadow: 1px 1px 2px rgba(0,0,0,0.3);
-        }
-
-        /* 新增按钮区域样式 */
-        .action-section {
-            background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
-            border-radius: 12px;
-            padding: 20px;
-            margin: 20px 0;
-            box-shadow: 0 4px 15px rgba(0, 184, 148, 0.3);
-            border: 3px solid #00b894;
-            text-align: center;
-        }
-
-        .action-section .btn-success {
-            background: linear-gradient(45deg, #55a3ff, #003d82) !important;
-            border: none !important;
-            padding: 12px 25px !important;
-            border-radius: 25px !important;
-            font-weight: 700 !important;
-            font-size: 16px !important;
-            box-shadow: 0 4px 15px rgba(85, 163, 255, 0.4) !important;
-            transition: all 0.3s ease !important;
-            color: white !important;
-        }
-
-        .action-section .btn-success:hover {
-            transform: translateY(-3px) scale(1.05) !important;
-            box-shadow: 0 8px 25px rgba(85, 163, 255, 0.5) !important;
-        }
-
-        /* 搜索区域样式 */
-        .search-section {
-            background: linear-gradient(135deg, #a29bfe 0%, #6c5ce7 100%);
-            border-radius: 15px;
-            padding: 30px;
-            margin: 20px 0;
-            box-shadow: 0 6px 20px rgba(162, 155, 254, 0.4);
-            border: 3px solid #6c5ce7;
-        }
-
-        .search-section .form-control {
-            border-radius: 10px;
-            border: 2px solid #a29bfe;
-            background: white;
-            transition: all 0.3s ease;
-            padding: 12px 15px;
-            font-weight: 500;
-        }
-
-        .search-section .form-control:focus {
-            border-color: #6c5ce7;
-            box-shadow: 0 0 0 0.2rem rgba(108, 92, 231, 0.25);
-            background: white;
-            transform: scale(1.02);
-        }
-
-        .search-section .form-control::placeholder {
-            color: #6c5ce7;
-            opacity: 0.8;
-            font-weight: 500;
-        }
-
-        /* 搜索按钮样式 */
-        .btn-search {
-            background: linear-gradient(45deg, #fd79a8, #e84393) !important;
-            border: none !important;
-            color: white !important;
-            padding: 12px 30px !important;
-            border-radius: 25px !important;
-            font-weight: 700 !important;
-            font-size: 16px !important;
-            transition: all 0.3s ease !important;
-            box-shadow: 0 4px 15px rgba(253, 121, 168, 0.4) !important;
-            margin-top: 10px !important;
-        }
-
-        .btn-search:hover {
-            transform: translateY(-3px) scale(1.05) !important;
-            box-shadow: 0 8px 25px rgba(253, 121, 168, 0.5) !important;
-            background: linear-gradient(45deg, #e84393, #d63031) !important;
-        }
-
-        /* 列控制区域样式 */
-        .column-control-section {
-            background: linear-gradient(135deg, #fdcb6e 0%, #f39c12 100%);
-            border-radius: 12px;
-            padding: 20px;
-            margin: 20px 0;
-            box-shadow: 0 4px 15px rgba(253, 203, 110, 0.3);
-            border: 3px solid #f39c12;
-        }
-
-        .column-control {
-            position: relative;
-            display: inline-block;
-        }
-
-        .column-control button {
-            background: linear-gradient(45deg, #e17055, #d63031) !important;
-            border: none;
-            color: white;
-            padding: 10px 20px;
-            border-radius: 25px;
-            font-weight: 600;
-            transition: all 0.3s ease;
-            box-shadow: 0 3px 10px rgba(225, 112, 85, 0.4);
-        }
-
-        .column-control button:hover {
-            transform: translateY(-2px) scale(1.05);
-            box-shadow: 0 5px 15px rgba(225, 112, 85, 0.5);
-            background: linear-gradient(45deg, #d63031, #b2bec3) !important;
-        }
-
-        .column-menu {
-            position: absolute;
-            background: white;
-            border: 3px solid #f39c12;
-            border-radius: 15px;
-            padding: 20px;
-            box-shadow: 0 10px 30px rgba(243, 156, 18, 0.4);
-            z-index: 1000;
-            display: none;
-            right: 0;
-            top: 100%;
-            min-width: 200px;
-            margin-top: 10px;
-        }
-
-        .column-menu.show {
-            display: block;
-        }
-
-        .column-menu label {
-            display: block;
-            padding: 8px 12px;
-            cursor: pointer;
-            white-space: nowrap;
-            border-radius: 8px;
-            transition: background-color 0.2s ease;
-            font-weight: 500;
-            margin: 3px 0;
-            color: #d35400;
-        }
-
-        .column-menu label:hover {
-            background: linear-gradient(135deg, #fdcb6e 0%, #f39c12 100%);
-            color: white;
-        }
-
-        .column-menu input[type="checkbox"] {
-            margin-right: 10px;
-            transform: scale(1.2);
-            accent-color: #f39c12;
-        }
-
-        /* 表格区域样式 */
-        .table-section {
-            background: linear-gradient(135deg, #81ecec 0%, #74b9ff 100%);
-            border-radius: 15px;
-            padding: 25px;
-            margin: 20px 0;
-            box-shadow: 0 6px 20px rgba(129, 236, 236, 0.4);
-            border: 3px solid #74b9ff;
-        }
-
-        .table-responsive {
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-        }
-
-        .styled-table {
-            background: white !important;
-            margin: 0 !important;
-            border: none !important;
-        }
-
-        .styled-table thead th {
-            background: linear-gradient(135deg, #2d3436 0%, #636e72 100%) !important;
-            color: white !important;
-            font-weight: 700 !important;
-            text-align: center !important;
-            padding: 18px 12px !important;
-            border: 1px solid #636e72 !important;
-            font-size: 14px !important;
-            text-shadow: 1px 1px 2px rgba(0,0,0,0.3) !important;
-            letter-spacing: 0.5px !important;
-            vertical-align: middle !important;
-        }
-
-        .styled-table tbody tr {
-            transition: all 0.3s ease !important;
-            border: none !important;
-        }
-
-        .styled-table tbody tr:nth-child(even) {
-            background: #f8f9fa !important;
-        }
-
-        .styled-table tbody tr:nth-child(odd) {
-            background: white !important;
-        }
-
-        .styled-table tbody tr:hover {
-            background: linear-gradient(135deg, #dfe6e9 0%, #b2bec3 100%) !important;
-            transform: scale(1.02) !important;
-            box-shadow: 0 4px 15px rgba(116, 185, 255, 0.3) !important;
-        }
-
-        .styled-table tbody td {
-            padding: 15px 12px !important;
-            vertical-align: middle !important;
-            border-bottom: 1px solid #ddd !important;
-            font-size: 13px !important;
-            font-weight: 500 !important;
-            text-align: center !important;
-            border-left: 1px solid #ddd !important;
-            border-right: 1px solid #ddd !important;
-        }
-
-        /* 操作按钮样式 */
-        .styled-table .btn-primary {
-            background: linear-gradient(45deg, #00b894, #00cec9) !important;
-            border: none !important;
-            border-radius: 15px !important;
-            padding: 6px 15px !important;
-            font-size: 12px !important;
-            font-weight: 600 !important;
-            transition: all 0.3s ease !important;
-            margin-right: 5px !important;
-        }
-
-        .styled-table .btn-primary:hover {
-            transform: translateY(-2px) scale(1.05) !important;
-            box-shadow: 0 4px 12px rgba(0, 184, 148, 0.4) !important;
-        }
-
-        .styled-table .btn-danger {
-            background: linear-gradient(45deg, #fd79a8, #e84393) !important;
-            border: none !important;
-            border-radius: 15px !important;
-            padding: 6px 15px !important;
-            font-size: 12px !important;
-            font-weight: 600 !important;
-            transition: all 0.3s ease !important;
-        }
-
-        .styled-table .btn-danger:hover {
-            transform: translateY(-2px) scale(1.05) !important;
-            box-shadow: 0 4px 12px rgba(253, 121, 168, 0.4) !important;
-        }
-
-        /* 错误消息样式 */
-        .alert-danger {
-            background: linear-gradient(135deg, #fab1a0 0%, #e17055 100%) !important;
-            border: 3px solid #d63031 !important;
-            border-radius: 12px !important;
-            color: #2d3436 !important;
-            font-weight: 600 !important;
-            margin-top: 15px !important;
-        }
-
-        /* 分割线样式 */
-        hr {
-            border: none;
-            height: 4px;
-            background: linear-gradient(to right, transparent, #fd79a8, transparent);
-            margin: 30px 0;
-            border-radius: 2px;
-            box-shadow: 0 2px 4px rgba(253, 121, 168, 0.4);
-        }
-
-        /* 响应式设计 */
-        @media (max-width: 768px) {
-            .page-title h2 {
-                font-size: 24px;
-            }
-            
-            .search-section {
-                padding: 20px;
-            }
-            
-            .column-menu {
-                right: auto !important;
-                left: 0 !important;
-                min-width: 180px !important;
-            }
-
-            .styled-table {
-                font-size: 10px !important;
-            }
-
-            .styled-table thead th,
-            .styled-table tbody td {
-                padding: 8px 4px !important;
-                font-size: 10px !important;
-            }
-        }
-
-        /* 动画效果 */
-        @keyframes slideInUp {
-            from {
-                opacity: 0;
-                transform: translateY(30px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        .business-description,
-        .search-section,
-        .table-section,
-        .action-section,
-        .column-control-section {
-            animation: slideInUp 0.6s ease-out;
-        }
-
-        /* 主内容区域美化 */
-        main {
-            background: rgba(255, 255, 255, 0.95);
-            border-radius: 20px;
-            padding: 30px !important;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-            margin: 20px;
-        }
-    </style>
+    <!-- 一览画面精简样式（共用） -->
+    <link th:href="@{/css/kn-list-simple.css}" rel="stylesheet">
     <!-- Custom styles for this template -->
     <link href="dashboard.css" th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
 </head>
@@ -415,80 +27,46 @@
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_sub_001_link_active')}"></div>
             <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
                 
-                <!-- 页面标题 -->
-                <div class="page-title">
-                    <h2>📚 科目基本信息管理</h2>
+                <!-- 标题条：标题 + 说明 + 新规按钮 -->
+                <div class="page-header">
+                    <div>
+                        <h2>科目基本信息管理</h2>
+                        <span class="page-desc">科目基本信息的查询、新增、修改和删除</span>
+                    </div>
+                    <a class="btn-add" th:href="@{/kn_sub_001}">＋ 新规</a>
                 </div>
-
-                <!-- 业务说明 -->
-                <div class="business-description">
-                    <p>★业务说明：科目基本信息的查询、新增、修改和删除管理功能</p>
-                </div>
-
-                <hr />
-
-                <!-- 新增按钮区域 -->
-                <div class="action-section">
-                    <a class="btn btn-success" th:href="@{/kn_sub_001}">
-                        ➕ 科目新規登録
-                    </a>
-                </div>
-
-                <hr />
 
                 <!-- 检索区域 -->
                 <div class="search-section">
                     <form action="#" th:action="@{/kn_sub_001/search}" th:object="${searchForm}" method="get">
-                        <div class="form-row">
-                            <div class="form-group col-md-3">
-                                <input type="text" class="form-control" id="subjectId" name="subjectId"
-                                    th:value="${subjectMap != null ? subjectMap['subjectId'] : ''}" placeholder="🆔 科目编号">
-                            </div>
-                            <div class="form-group col-md-3">
-                                <input type="text" class="form-control" id="subjectName" name="subjectName"
-                                    th:value="${subjectMap != null ? subjectMap['subjectName'] : ''}" placeholder="📖 科目名称">
-                            </div>
-                            <div class="form-group col-md-3">
-                                <input type="date" class="form-control" id="createDate" name="createDate" placeholder="📅 作成日">
-                            </div>
-                            <div class="form-group col-md-3">
-                                <input type="date" class="form-control" id="updateDate" name="updateDate" placeholder="🔄 更新日">
-                            </div>
-                        </div>
-                        <div class="text-center">
-                            <button type="submit" class="btn btn-search">🔍 検索</button>
-                        </div>
-                        <!-- 显示错误消息 -->
-                        <div th:if="${errorMessage}" class="alert alert-danger" role="alert">
-                            <p th:text="${errorMessage}"></p>
+                        <div class="search-row">
+                            <input type="text" class="form-control" id="subjectId" name="subjectId"
+                                th:value="${subjectMap != null ? subjectMap['subjectId'] : ''}" placeholder="科目编号">
+                            <input type="text" class="form-control" id="subjectName" name="subjectName"
+                                th:value="${subjectMap != null ? subjectMap['subjectName'] : ''}" placeholder="科目名称">
+                            <input type="date" class="form-control" id="createDate" name="createDate" title="创建日">
+                            <input type="date" class="form-control" id="updateDate" name="updateDate" title="更新日">
+                            <button type="submit" class="btn btn-search">检索</button>
                         </div>
                     </form>
                 </div>
 
-                <!-- 列控制区域 -->
-                <div class="column-control-section">
-                    <div class="column-control">
-                        <button onclick="toggleColumnMenu(event)">
-                            🎛️ 显示/隐藏列
-                        </button>
-                        <div id="columnMenu" class="column-menu">
-                            <label>
-                                <input type="checkbox" checked onchange="toggleColumn('col-subjectId')" /> 科目ID
-                            </label>
-                            <label>
-                                <input type="checkbox" checked onchange="toggleColumn('col-subjectName')" /> 科目名称
-                            </label>
-                            <label>
-                                <input type="checkbox" checked onchange="toggleColumn('col-createDate')" /> 作成日
-                            </label>
-                            <label>
-                                <input type="checkbox" checked onchange="toggleColumn('col-updateDate')" /> 更新日
-                            </label>
-                            <label>
-                                <input type="checkbox" checked onchange="toggleColumn('col-actions')" /> 操作
-                            </label>
-                        </div>
+                <!-- 显示错误消息 -->
+                <div th:if="${errorMessage}" class="alert alert-danger" role="alert">
+                    <p th:text="${errorMessage}"></p>
+                </div>
+
+                <!-- 表格上方工具栏：一排列勾选框 + 条数 -->
+                <div class="table-toolbar">
+                    <div id="columnMenu" class="column-menu">
+                        <span class="column-menu-title">显示列：</span>
+                        <label><input type="checkbox" checked onchange="toggleColumn('col-subjectId')" /> 科目ID</label>
+                        <label><input type="checkbox" checked onchange="toggleColumn('col-subjectName')" /> 科目名称</label>
+                        <label><input type="checkbox" checked onchange="toggleColumn('col-createDate')" /> 创建日</label>
+                        <label><input type="checkbox" checked onchange="toggleColumn('col-updateDate')" /> 更新日</label>
+                        <label><input type="checkbox" checked onchange="toggleColumn('col-actions')" /> 操作</label>
                     </div>
+                    <span class="table-count">共 [[${#lists.size(subjectList)}]] 条</span>
                 </div>
 
                 <!-- 明細部 -->
@@ -499,7 +77,7 @@
                                 <tr>
                                     <th class="col-subjectId">科目ID</th>
                                     <th class="col-subjectName">科目名称</th>
-                                    <th class="col-createDate">作成日</th>
+                                    <th class="col-createDate">创建日</th>
                                     <th class="col-updateDate">更新日</th>
                                     <th class="col-actions">操作</th>
                                 </tr>
@@ -511,10 +89,12 @@
                                     <td class="col-createDate" th:text="${#dates.format(subject.createDate, 'yyyy-MM-dd hh:mm:ss')}"></td>
                                     <td class="col-updateDate" th:text="${#dates.format(subject.updateDate, 'yyyy-MM-dd hh:mm:ss')}"></td>
                                     <td class="col-actions">
-                                        <a class="btn btn-sm btn-primary" th:href="@{/kn_sub_001/}+${subject.subjectId}"
-                                            methods="GET">変更</a>
-                                        <button class="btn btn-sm btn-danger deleteBtn"
-                                            th:attr="subject_del_uri=@{/kn_sub_001/}+${subject.subjectId}">削除</button>
+                                        <a class="btn btn-sm btn-edit" th:href="@{/kn_sub_001/}+${subject.subjectId}"
+                                            methods="GET">变更</a>
+                                        <button class="btn btn-sm btn-del deleteBtn"
+                                            th:attr="subject_del_uri=@{/kn_sub_001/}+${subject.subjectId}">删除</button>
+                                        <a class="btn btn-sm btn-sub"
+                                            th:href="@{/kn_sub_001/price_history/}+${subject.subjectId}">价格历史</a>
                                     </td>
                                 </tr>
                             </tbody>
@@ -539,17 +119,11 @@
         // 存储列显示状态
         var columnStates = JSON.parse(localStorage.getItem('subjectColumnStates') || '{}');
 
-        // 控制列显示菜单的显示/隐藏
-        function toggleColumnMenu(event) {
-            event.stopPropagation();
-            const menu = document.getElementById('columnMenu');
-            menu.classList.toggle('show');
-        }
-
         // 控制列的显示/隐藏
         function toggleColumn(columnClass) {
             // 更新状态
-            columnStates[columnClass] = !columnStates[columnClass];
+            // 未保存过的列（undefined）视为当前显示，点一次即隐藏
+            columnStates[columnClass] = columnStates[columnClass] === false;
             const isVisible = columnStates[columnClass];
 
             // 更新所有具有该类名的元素
@@ -583,14 +157,6 @@
                 });
             });
         }
-
-        // 点击其他地方关闭菜单
-        document.addEventListener('click', function (event) {
-            const menu = document.getElementById('columnMenu');
-            if (!event.target.closest('.column-control')) {
-                menu.classList.remove('show');
-            }
-        });
 
         // 页面加载时初始化列状态
         document.addEventListener('DOMContentLoaded', function () {

@@ -12,6 +12,7 @@ public class Kn03D002SubEdaBanBean implements KnPianoBean {
     protected Integer delFlg;
     protected Date createDate;
     protected Date updateDate;
+    protected Integer subjectYear;   // 价格适用年度
     
     public String getSubjectSubId() {
         return subjectSubId;
@@ -60,5 +61,11 @@ public class Kn03D002SubEdaBanBean implements KnPianoBean {
     }
     public void setUpdateDate(Date updateDate) {
         this.updateDate = updateDate;
+    }
+    public Integer getSubjectYear() {
+        return subjectYear;
+    }
+    public void setSubjectYear(Integer subjectYear) {
+        this.subjectYear = subjectYear;
     }
 }

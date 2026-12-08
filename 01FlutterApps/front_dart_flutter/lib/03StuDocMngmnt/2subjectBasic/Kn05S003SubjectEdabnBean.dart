@@ -9,6 +9,7 @@ class Kn05S003SubjectEdabnBean {
   final String subjectName;
   final double  subjectPrice; // 注意不用Float，全部都用double
   final int    delFlg;
+  final int?   subjectYear; // 价格适用年度（历史价格画面用；其他画面不用）
 
   Kn05S003SubjectEdabnBean( {
     required this.subjectSubId,
@@ -17,6 +18,7 @@ class Kn05S003SubjectEdabnBean {
     required this.subjectName, 
     required this.subjectPrice,
     required this.delFlg,
+    this.subjectYear,
     });
 
   factory Kn05S003SubjectEdabnBean.fromJson(Map<String, dynamic> json) {
@@ -27,6 +29,7 @@ class Kn05S003SubjectEdabnBean {
       subjectName: json['subjectName'],
       subjectPrice: json['subjectPrice'].toDouble(),
       delFlg: json['delFlg'] ?? 0,
+      subjectYear: json['subjectYear'],
     );
   }
 }

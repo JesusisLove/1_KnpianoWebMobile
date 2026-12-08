@@ -303,7 +303,7 @@ class _Kn05S003SubEdaListState extends State<Kn05S003SubEdaView> {
                                             TextButton(
                                               child: Text('确定', style: TextStyle(color: widget.knBgColor)),
                                               onPressed: () {
-                                                _deleteSubjectEdaBan(subjectEda.subjectId, subjectEda.subjectSubId);
+                                                _deleteSubjectEdaBan(subjectEda.subjectId, subjectEda.subjectSubId, subjectEda.subjectYear);
                                                 Navigator.of(context).pop();
                                               },
                                             ),
@@ -327,13 +327,14 @@ class _Kn05S003SubEdaListState extends State<Kn05S003SubEdaView> {
   }
 
   // 科目级别一览里的删除按钮按下事件
-  void _deleteSubjectEdaBan(String subjectId, String subjectSubId) async {
+  void _deleteSubjectEdaBan(String subjectId, String subjectSubId, int? subjectYear) async {
     setState(() {
       _isLoading = true; // 开始删除操作前设置为true
     });
 
     final String deleteUrl =
-        '${KnConfig.apiBaseUrl}${Constants.subjectEdaDelete}/$subjectId/$subjectSubId';
+        '${KnConfig.apiBaseUrl}${Constants.subjectEdaDelete}/$subjectId/$subjectSubId'
+        '${subjectYear != null ? '?subjectYear=$subjectYear' : ''}'; // 只删这一年
 
     try {
       http.delete(

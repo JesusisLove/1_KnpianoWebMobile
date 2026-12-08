@@ -7,29 +7,15 @@
     <meta name="description" content="">
     <meta name="author" content="Mark Otto, Jacob Thornton, and Bootstrap contributors">
     <meta name="generator" content="Jekyll v4.0.1">
-    <title>Dashboard Template · Bootstrap</title>
+    <title>子科目信息</title>
 
     <link rel="canonical" href="https://getbootstrap.com/docs/4.5/examples/dashboard/">
 
 
     <link href="../assets/dist/css/bootstrap.css" th:href="@{/webjars/bootstrap/4.5.0/css/bootstrap.css}"
         rel="stylesheet">
-    <style>
-        .bd-placeholder-img {
-            font-size: 1.125rem;
-            text-anchor: middle;
-            -webkit-user-select: none;
-            -moz-user-select: none;
-            -ms-user-select: none;
-            user-select: none;
-        }
-
-        @media (min-width: 768px) {
-            .bd-placeholder-img-lg {
-                font-size: 3.5rem;
-            }
-        }
-    </style>
+    <!-- 一览画面精简样式（共用，含子窗体） -->
+    <link th:href="@{/css/kn-list-simple.css}" rel="stylesheet">
 
     <link href="dashboard.css" th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
 </head>
@@ -40,7 +26,18 @@
     <div class="container-fluid">
         <div class="row">
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_05s003_subject_edabn_link_active')}"></div>
-            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
+            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4"
+                th:with="fromHistory=${param.returnTo != null and selectedinfo != null}">
+
+                <!-- 标题条：画面名 + 新规/变更 + 返回一览 -->
+                <div class="page-header">
+                    <div>
+                        <h2>子科目信息 · <span th:text="${selectedinfo!=null} ? '变更' : '新规'">新规</span></h2>
+                        <span class="page-desc">填写后点「保存」</span>
+                    </div>
+                    <a class="btn-back" th:href="${fromHistory} ? @{'/kn_sub_001/price_history/' + ${selectedinfo.subjectId}(keep=1)} : @{/kn_05s003_subject_edabn/search(subjectYear=${editYear})}">← 返回一览</a>
+                </div>
+
                 <!-- 显示错误消息 -->
                 <div th:if="${errorMessageList}" class="alert alert-danger" role="alert">
                     <div th:each="errorMessage : ${errorMessageList}">
@@ -49,17 +46,28 @@
                 </div>
                 <form th:action="@{/kn_05s003_subject_edabn}" method="post">
                     <input type="hidden" name="_method" value="put" th:if="${c!=null}" />
+                    <!-- 从子科目历史价格画面来的：保存后回到历史价格画面 -->
+                    <input type="hidden" name="returnTo" th:if="${param.returnTo != null}" th:value="${param.returnTo[0]}" />
 
-                    <div class="form-group"><br>
+                    <div class="form-card">
+                        <div class="form-grid">
+                    <!-- 年度：新增、修改都只动这一年（过去年度后端拒绝） -->
+                    <div class="form-field full">
+                        <label>年度</label>
+                        <input type="text" class="form-control" readonly th:value="${editYear} + '年度'">
+                        <input type="hidden" name="subjectYear" th:value="${editYear}">
+                    </div>
+
+                    <div class="form-field">
                         <label>科目编号</label>
                         <input id="subject_Id" name="subjectId" type="text" class="form-control"
-                            placeholder="システム自動採番、入力不可" readonly
+                            placeholder="系统自动编号，不可输入" readonly
                             th:value="${selectedinfo!=null} ? ${selectedinfo.subjectId}">
                     </div>
 
                     <!-- 新規登録 模式下 科目名称用 下拉列表框显示 -->
-                    <div class="form-group" th:if="${selectedinfo==null || errorMessageList != null}">
-                        <label>科目名称</label>
+                    <div class="form-field" th:if="${selectedinfo==null || errorMessageList != null}">
+                        <label>科目名称 <span class="required">*</span></label>
                         <select class="form-control" id="subjectSelect" name="subjectName" onchange="getSubjectId()">
                             <option value="">请选择</option>
                             <option th:each="element : ${subMap}" th:value="${element.key}"
@@ -69,44 +77,47 @@
                         </select>
                     </div>
                     <!-- 变更修改 模式下 科目名称用 下拉列表框显示 -->
-                    <div class="form-group" th:unless="${selectedinfo==null || errorMessageList != null}">
+                    <div class="form-field" th:unless="${selectedinfo==null || errorMessageList != null}">
                         <label>科目名称</label>
                         <input name="subjectName" type="text" class="form-control" disabled="true"
                             th:value="${selectedinfo!=null} ? ${selectedinfo.subjectName}">
                     </div>
 
-                    <div class="form-group"><br>
+                    <div class="form-field">
                         <label>子科目编号</label>
-                        <input name="subjectSubId" type="text" class="form-control" placeholder="システム自動採番、入力不可" readonly
+                        <input name="subjectSubId" type="text" class="form-control" placeholder="系统自动编号，不可输入" readonly
                             th:value="${selectedinfo!=null} ? ${selectedinfo.subjectSubId}">
                     </div>
 
-                    <div class="form-group"><br>
-                        <label>子科目名称</label>
+                    <div class="form-field">
+                        <label>子科目名称 <span class="required">*</span></label>
                         <input name="subjectSubName" type="text" class="form-control" placeholder="请输入子科目名称"
                             th:value="${selectedinfo!=null}?${selectedinfo.subjectSubName}">
                     </div>
 
-                    <div class="form-row"><br>
-                        <div class="form-group col-md-6">
+                        <div class="form-field">
                             <label>月课费</label>
                             <input id="monthlyFee" type="text" class="form-control" placeholder="请输入月课费"
                                 th:value="${selectedinfo!=null} ? ${#numbers.formatDecimal(selectedinfo.subjectPrice * 4, 1, 2)} : ''">
                         </div>
-                        <div class="form-group col-md-6">
-                            <label>课费单价</label>
+                        <div class="form-field">
+                            <label>课费单价 <span class="required">*</span></label>
                             <input id="subjectPrice" name="subjectPrice" type="text" class="form-control" placeholder="请输入课费单价"
                                 th:value="${selectedinfo!=null} ? ${selectedinfo.subjectPrice} : 0">
                         </div>
-                    </div>
 
-                    <div class="form-group" th:unless="${selectedinfo==null || errorMessageList != null}"><br>
-                        <label>削除フラグ</label>
+                    <div class="form-field" th:unless="${selectedinfo==null || errorMessageList != null}">
+                        <label>删除标志</label>
                         <input name="delFlg" type="text" class="form-control" placeholder=""
                             th:value="${selectedinfo!=null} ? ${selectedinfo.delFlg} : 0" readonly>
                     </div>
 
-                    <button type="submit" class="btn btn-primary" th:text="保存"></button>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-save">保存</button>
+                            <a class="btn btn-cancel" th:href="${fromHistory} ? @{'/kn_sub_001/price_history/' + ${selectedinfo.subjectId}(keep=1)} : @{/kn_05s003_subject_edabn/search(subjectYear=${editYear})}">取消</a>
+                        </div>
+                    </div>
                 </form>
             </main>
         </div>

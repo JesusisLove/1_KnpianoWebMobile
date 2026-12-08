@@ -22,26 +22,78 @@ https://mybatis.org/mybatis-3/getting-started.html
         order by CAST(REGEXP_REPLACE(subject_sub_id, '[^0-9]', '') AS UNSIGNED)
     </select>
 
+    <!-- 编辑画面：按年度取一条（当前年度、未来年度都要能打开，所以查表，不用只有当前年度的视图） -->
     <select id= "getInfoById" resultType="com.liu.springboot04web.bean.Kn03D002SubEdaBanBean">
-        select * from v_info_subject_edaban
-        where subject_id = #{subId}
-          and subject_sub_id = #{edabanId}
+        select eda.subject_id, sub.subject_name, eda.subject_sub_id, eda.subject_sub_name,
+               eda.subject_price, eda.del_flg, eda.create_date, eda.update_date, eda.subject_year
+          from t_info_subject_edaban eda
+          left join t_mst_subject sub
+            on eda.subject_id = sub.subject_id
+           and eda.del_flg = 0
+           and sub.del_flg = 0
+         where eda.subject_id = #{subId}
+           and eda.subject_sub_id = #{edabanId}
+           and eda.subject_year = #{year}
     </select>
 
+    <!-- 子科目画面一览：按年度（视图只返回当前年度，所以查表） -->
+    <select id="getInfoListByYear" resultType="com.liu.springboot04web.bean.Kn03D002SubEdaBanBean">
+        select eda.subject_id, sub.subject_name, eda.subject_sub_id, eda.subject_sub_name,
+               eda.subject_price, eda.del_flg, eda.create_date, eda.update_date, eda.subject_year
+          from t_info_subject_edaban eda
+          left join t_mst_subject sub
+            on eda.subject_id = sub.subject_id
+           and eda.del_flg = 0
+           and sub.del_flg = 0
+         where eda.subject_year = #{year}
+         order by eda.subject_id, CAST(REGEXP_REPLACE(eda.subject_sub_id, '[^0-9]', '') AS UNSIGNED)
+    </select>
+
+    <!-- 子科目画面年度下拉框：表里存在的全部年度 + 当前年度 -->
+    <select id="getYearList" resultType="int">
+        select subject_year from t_info_subject_edaban
+        union
+        select YEAR(CURDATE())
+        order by 1 desc
+    </select>
+
+    <!-- 当前年度（与视图同一口径） -->
+    <select id="getCurrentYear" resultType="int">
+        select YEAR(CURDATE())
+    </select>
+
+    <!-- 子科目历史价格：指定科目的所有年度记录（不看 del_flg） -->
+    <select id="getPriceHistoryBySubject" resultType="com.liu.springboot04web.bean.Kn03D002SubEdaBanBean">
+        select eda.subject_id, sub.subject_name, eda.subject_sub_id, eda.subject_sub_name,
+               eda.subject_price, eda.del_flg, eda.create_date, eda.update_date, eda.subject_year
+          from t_info_subject_edaban eda
+          left join t_mst_subject sub
+            on eda.subject_id = sub.subject_id
+         where eda.subject_id = #{subId}
+         order by CAST(REGEXP_REPLACE(eda.subject_sub_id, '[^0-9]', '') AS UNSIGNED), eda.subject_year
+    </select>
+
+    <!-- 按年度检索。用子查询包一层，避免 ${key}（如 subject_id）在两张表间列名不明确 -->
     <select id="searchEdaSubject" resultType="com.liu.springboot04web.bean.Kn03D002SubEdaBanBean">
         SELECT
             *
-        FROM
-        v_info_subject_edaban
-        <where>
+        FROM (
+            select eda.subject_id, sub.subject_name, eda.subject_sub_id, eda.subject_sub_name,
+                   eda.subject_price, eda.del_flg, eda.create_date, eda.update_date, eda.subject_year
+              from t_info_subject_edaban eda
+              left join t_mst_subject sub
+                on eda.subject_id = sub.subject_id
+               and eda.del_flg = 0
+               and sub.del_flg = 0
+        ) t
+        WHERE t.subject_year = #{year}
             <foreach item="value" index="key" collection="params">
                 <if test="value != null and value != ''">
                     <!-- 假设key是数据库列名，需要确保key与数据库列名匹配 -->
                     AND ${key} like CONCAT('%', #{value}, '%')
                 </if>
             </foreach>
-        </where> 
-    </select> 
+    </select>
 
     <update id="updateInfo">
       update t_info_subject_edaban set
@@ -52,17 +104,20 @@ https://mybatis.org/mybatis-3/getting-started.html
         del_flg             = #{delFlg}
         where subject_sub_id = #{subjectSubId}
           and subject_id = #{subjectId}
+          and subject_year = #{subjectYear}
     </update>
 
     <insert id="insertInfo" keyColumn="subject_id">
         insert into t_info_subject_edaban (
             subject_sub_id,
             subject_id,
+            subject_year,
             subject_sub_name,
             subject_price
          ) values (
             #{subjectSubId},
             #{subjectId},
+            #{subjectYear},
             #{subjectSubName},
             #{subjectPrice}
         )
@@ -72,7 +127,7 @@ https://mybatis.org/mybatis-3/getting-started.html
         delete from t_info_subject_edaban
         where subject_sub_id = #{edabanId}
           and subject_id = #{subId}
-
+          and subject_year = #{year}
     </delete>
 
     <select id="getNextSequence" parameterType="map" statementType="CALLABLE">

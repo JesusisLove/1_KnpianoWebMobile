@@ -1,0 +1,694 @@
+/* 一览画面精简样式（基本管理、课程管理、学费管理共用）
+   2026-12-08 一览画面布局精简 */
+
+/* 主题色：默认青绿（基本管理）；课程管理天蓝、学费管理粉红（body 加 theme-sky / theme-pink） */
+:root {
+    --kn-light: #E1F5EE;
+    --kn-border: #5DCAA5;
+    --kn-main: #1D9E75;
+    --kn-dark: #0F6E56;
+    --kn-darkest: #085041;
+    --kn-focus: rgba(29, 158, 117, 0.2);
+}
+
+body.theme-sky {
+    --kn-light: #E3F3FC;
+    --kn-border: #8CCBEE;
+    --kn-main: #2A9BD8;
+    --kn-dark: #1B78AD;
+    --kn-darkest: #0E4E73;
+    --kn-focus: rgba(42, 155, 216, 0.2);
+}
+
+body.theme-pink {
+    --kn-light: #FDEBF2;
+    --kn-border: #F4A9C6;
+    --kn-main: #E0598F;
+    --kn-dark: #B83D6F;
+    --kn-darkest: #7D2149;
+    --kn-focus: rgba(224, 89, 143, 0.2);
+}
+
+/* 页面整体：浅灰底，主内容区白色卡片 */
+body {
+    background: #f4f6f8;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    min-height: 100vh;
+    color: #2d3436;
+}
+
+main {
+    background: #fff;
+    border-radius: 12px;
+    padding: 20px 24px !important;
+    margin: 20px;
+    border: 1px solid #e3e6ea;
+}
+
+/* 标题条：淡青底 + 新规按钮 */
+.page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: var(--kn-light);
+    border: 1px solid var(--kn-border);
+    border-radius: 12px;
+    padding: 12px 18px;
+}
+
+.page-header h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--kn-darkest);
+    display: inline;
+}
+
+.page-header .page-desc {
+    margin-left: 12px;
+    font-size: 13px;
+    color: var(--kn-dark);
+}
+
+.page-header .readonly-tag {
+    margin-left: 10px;
+    font-size: 12px;
+    color: #854F0B;
+    background: #FAEEDA;
+    border-radius: 8px;
+    padding: 2px 8px;
+}
+
+.btn-add {
+    background: var(--kn-main);
+    border: 1px solid var(--kn-dark);
+    color: #fff;
+    border-radius: 8px;
+    padding: 6px 16px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.btn-add:hover {
+    background: var(--kn-dark);
+    color: #fff;
+    text-decoration: none;
+}
+
+/* 检索区：淡蓝底，一行排开 */
+.search-section {
+    background: #E6F1FB;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin: 14px 0;
+}
+
+.search-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.search-row .form-control {
+    width: auto;
+    flex: 1 1 110px;
+    min-width: 90px;
+    height: 34px;
+    font-size: 13px;
+    border: 1px solid #B5D4F4;
+    border-radius: 8px;
+}
+
+.search-row select.form-control {
+    flex: 0 0 110px;
+}
+
+.search-row .form-control:focus {
+    border-color: #378ADD;
+    box-shadow: 0 0 0 2px rgba(55, 138, 221, 0.2);
+}
+
+.btn-search {
+    background: #378ADD;
+    border: 1px solid #185FA5;
+    color: #fff;
+    border-radius: 8px;
+    height: 34px;
+    padding: 0 18px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.btn-search:hover {
+    background: #185FA5;
+    color: #fff;
+}
+
+/* 表格上方工具栏：左边一排列勾选框，右边条数 */
+.table-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #6c757d;
+}
+
+.table-count {
+    white-space: nowrap;
+    padding-top: 3px;
+}
+
+/* 显示列：一排勾选框（放不下自动换行） */
+.column-menu {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+}
+
+.column-menu-title {
+    color: #633806;
+    font-weight: 600;
+    margin-right: 2px;
+}
+
+.column-menu label {
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
+    padding: 2px 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    border-radius: 8px;
+    font-size: 12px;
+    color: #2d3436;
+    background: #f7f8fa;
+    border: 1px solid #e3e6ea;
+}
+
+.column-menu label:hover {
+    background: var(--kn-light);
+    border-color: var(--kn-border);
+}
+
+.column-menu input[type="checkbox"] {
+    margin-right: 5px;
+    accent-color: var(--kn-main);
+}
+
+/* 表格：青绿表头，隔行浅灰 */
+.table-responsive {
+    border-radius: 10px;
+    border: 1px solid #e3e6ea;
+}
+
+.styled-table {
+    margin: 0 !important;
+    font-size: 13px;
+}
+
+.styled-table thead th {
+    background: var(--kn-main);
+    color: #fff;
+    font-weight: 600;
+    text-align: center;
+    vertical-align: middle;
+    padding: 8px 6px;
+    border: none;
+    white-space: nowrap;
+}
+
+.styled-table tbody td {
+    text-align: center;
+    vertical-align: middle;
+    padding: 7px 6px;
+    border-top: 1px solid #eef0f2;
+}
+
+.styled-table tbody tr:nth-of-type(odd) {
+    background: #fff;
+}
+
+.styled-table tbody tr:nth-of-type(even) {
+    background: #f7f8fa;
+}
+
+.styled-table tbody tr:hover {
+    background: var(--kn-light);
+}
+
+.year-tag {
+    background: var(--kn-light);
+    color: var(--kn-darkest);
+    border-radius: 8px;
+    padding: 1px 8px;
+}
+
+/* 操作列按钮不换行 */
+.styled-table td.col-actions,
+.styled-table td.action-column {
+    white-space: nowrap;
+}
+
+.price-text {
+    color: var(--kn-dark);
+    font-weight: 600;
+}
+
+/* 操作按钮：淡色标签样式 */
+.btn-edit,
+.btn-del {
+    border-radius: 8px;
+    padding: 2px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid transparent;
+}
+
+.btn-edit {
+    background: #E6F1FB;
+    color: #0C447C;
+    border-color: #B5D4F4;
+    margin-right: 4px;
+}
+
+.btn-edit:hover {
+    background: #B5D4F4;
+    color: #0C447C;
+    text-decoration: none;
+}
+
+.btn-del {
+    background: #FCEBEB;
+    color: #791F1F;
+    border-color: #F7C1C1;
+}
+
+.btn-del:hover {
+    background: #F7C1C1;
+    color: #791F1F;
+}
+
+/* 窄屏 */
+@media (max-width: 768px) {
+    main {
+        margin: 10px;
+        padding: 14px !important;
+    }
+
+    .page-header .page-desc {
+        display: block;
+        margin: 4px 0 0;
+    }
+}
+
+/* 第三个操作按钮（如价格历史）：淡紫标签 */
+.btn-sub {
+    background: #EEEDFE;
+    color: #3C3489;
+    border: 1px solid #CECBF6;
+    border-radius: 8px;
+    padding: 2px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-left: 4px;
+}
+
+.btn-sub:hover {
+    background: #CECBF6;
+    color: #3C3489;
+    text-decoration: none;
+}
+
+/* 错误消息 */
+main .alert {
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 13px;
+}
+
+main .alert p {
+    margin: 0;
+}
+
+/* ===== 子窗体（新规/变更画面）===== */
+
+/* 标题条右侧：返回一览 */
+.btn-back {
+    background: #fff;
+    color: var(--kn-dark);
+    border: 1px solid var(--kn-border);
+    border-radius: 8px;
+    padding: 5px 14px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.btn-back:hover {
+    background: var(--kn-light);
+    color: var(--kn-darkest);
+    text-decoration: none;
+}
+
+/* 表单卡片 */
+.form-card {
+    border: 1px solid #e3e6ea;
+    border-radius: 12px;
+    padding: 18px 20px;
+    margin-top: 14px;
+}
+
+/* 宽屏两列，窄屏一列 */
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 20px;
+}
+
+.form-grid .form-field.full {
+    grid-column: 1 / -1;
+}
+
+.form-field label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #444;
+}
+
+.form-field .required {
+    color: #A32D2D;
+    margin-left: 2px;
+}
+
+.form-field .form-control {
+    height: 36px;
+    font-size: 14px;
+    border: 1px solid #d5dae0;
+    border-radius: 8px;
+}
+
+.form-field .form-control:focus {
+    border-color: var(--kn-main);
+    box-shadow: 0 0 0 2px var(--kn-focus);
+}
+
+.form-field .form-control[readonly] {
+    background: #f4f6f8;
+    color: #6c757d;
+}
+
+/* 底部按钮 */
+.form-actions {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid #eef0f2;
+}
+
+.btn-save {
+    background: var(--kn-main);
+    border: 1px solid var(--kn-dark);
+    color: #fff;
+    border-radius: 8px;
+    padding: 6px 32px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.btn-save:hover {
+    background: var(--kn-dark);
+    color: #fff;
+}
+
+.btn-cancel {
+    background: #f4f6f8;
+    border: 1px solid #d5dae0;
+    color: #444;
+    border-radius: 8px;
+    padding: 6px 32px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.btn-cancel:hover {
+    background: #e3e6ea;
+    color: #2d3436;
+    text-decoration: none;
+}
+
+@media (max-width: 768px) {
+    .form-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ===== 2026-12-08 课程管理、学费管理画面追加 ===== */
+
+/* 业务说明：默认折叠，点标题展开 */
+.biz-desc {
+    margin: 10px 0 0;
+    font-size: 13px;
+}
+
+.biz-desc summary {
+    cursor: pointer;
+    color: var(--kn-dark);
+    font-weight: 600;
+    outline: none;
+}
+
+.biz-desc .biz-desc-body {
+    margin-top: 6px;
+    padding: 10px 14px;
+    background: #fafbfc;
+    border: 1px solid #e3e6ea;
+    border-radius: 10px;
+    color: #444;
+}
+
+.biz-desc .biz-desc-body dl,
+.biz-desc .biz-desc-body dd {
+    margin-bottom: 4px;
+}
+
+/* 检索区：带小标题的下拉框、单选 */
+.search-row .search-label {
+    margin: 0 0 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #0C447C;
+    white-space: nowrap;
+}
+
+.search-row .search-radio {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 6px;
+}
+
+.search-row .search-radio label {
+    margin: 0;
+    font-size: 13px;
+    color: #0C447C;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+/* 没有数据 */
+.no-info-message {
+    text-align: center;
+    color: #6c757d;
+    font-size: 14px;
+    padding: 30px 0;
+    border: 1px dashed #d5dae0;
+    border-radius: 10px;
+    margin: 10px 0;
+}
+
+/* 按学生分的 Tab */
+.theme-sky .nav-tabs,
+.theme-pink .nav-tabs {
+    border-bottom: 2px solid var(--kn-main);
+    gap: 4px;
+}
+
+.theme-sky .nav-tabs .nav-link,
+.theme-pink .nav-tabs .nav-link {
+    border: 1px solid #e3e6ea;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    padding: 4px 12px;
+    font-size: 13px;
+    color: #2d3436;
+    background: #f7f8fa;
+    margin-bottom: 4px;
+}
+
+.theme-sky .nav-tabs .nav-link:hover,
+.theme-pink .nav-tabs .nav-link:hover {
+    background: var(--kn-light);
+}
+
+.theme-sky .nav-tabs .nav-link.active,
+.theme-pink .nav-tabs .nav-link.active {
+    background: var(--kn-main);
+    color: #fff;
+    border-color: var(--kn-main);
+}
+
+.theme-sky .tab-content,
+.theme-pink .tab-content {
+    padding-top: 10px;
+}
+
+.theme-sky .tab-content .tab-pane,
+.theme-pink .tab-content .tab-pane {
+    overflow-x: auto;
+}
+
+/* 明细不换行，列多时横向滑动（表头靠 <br> 分两行） */
+.theme-sky .styled-table tbody td,
+.theme-pink .styled-table tbody td {
+    white-space: nowrap;
+}
+
+
+/* 其他操作按钮：主题色（签到、换正课、精算等）、琥珀色（撤销、调整等） */
+.btn-act,
+.btn-undo {
+    border-radius: 8px;
+    padding: 2px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid transparent;
+    margin: 1px 2px;
+}
+
+.btn-act {
+    background: var(--kn-light);
+    color: var(--kn-darkest);
+    border-color: var(--kn-border);
+}
+
+.btn-act:hover {
+    background: var(--kn-border);
+    color: var(--kn-darkest);
+    text-decoration: none;
+}
+
+.btn-undo {
+    background: #FAEEDA;
+    color: #633806;
+    border-color: #FAC775;
+}
+
+.btn-undo:hover {
+    background: #FAC775;
+    color: #633806;
+    text-decoration: none;
+}
+
+.btn-edit.disabled,
+.btn-del.disabled,
+.btn-act.disabled,
+.btn-undo.disabled,
+.btn-del:disabled {
+    opacity: 0.45;
+}
+
+/* 金额 */
+.amount-text {
+    font-weight: 600;
+    color: var(--kn-dark);
+}
+
+/* 子窗体补充：没加 form-control 的输入框、多行文本、单选组 */
+.form-field > input[type="text"]:not(.form-control) {
+    display: block;
+    width: 100%;
+    height: 36px;
+    padding: 6px 12px;
+    font-size: 14px;
+    border: 1px solid #d5dae0;
+    border-radius: 8px;
+}
+
+.form-field > input[readonly]:not(.form-control) {
+    background: #f4f6f8;
+    color: #6c757d;
+}
+
+.form-field textarea.form-control {
+    height: auto;
+}
+
+.form-field .radio-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    padding: 8px 12px;
+    border: 1px solid #e3e6ea;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.form-field .radio-group .form-check-label {
+    font-weight: normal;
+    margin: 0;
+    color: #2d3436;
+}
+
+.form-field .field-hint {
+    font-size: 12px;
+    color: #6c757d;
+}
+
+/* 不可操作的提示按钮（如：已结算完了、坏账课程） */
+.btn-muted {
+    background: #f1f3f5;
+    color: #6c757d;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    padding: 2px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    margin: 1px 2px;
+}
+
+/* 状态标签（画面里另有定义时以画面为准） */
+.status-badge {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    background: #f1f3f5;
+    color: #444;
+}
+
+.status-badge.status-paid,
+.status-badge.status-meaningful {
+    background: #E1F5EE;
+    color: #085041;
+}
+
+.status-badge.status-unpaid,
+.status-badge.status-meaningless {
+    background: #FCEBEB;
+    color: #791F1F;
+}
+
+.status-badge.status-converted {
+    background: #FAEEDA;
+    color: #633806;
+}
