@@ -33,7 +33,7 @@
     <div class="container-fluid">
         <div class="row">
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_extra_lesson_link_active')}"></div>
-            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
+            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4 kn-fixed-head">
                 <!-- 标题条：标题 + 说明 -->
                 <div class="page-header">
                     <div>
@@ -103,7 +103,7 @@
                 </div>
                 
                 <!-- Tab导航和内容 -->
-                <div th:unless="${infoList == null || #lists.isEmpty(infoList)}">
+                <div class="kn-fill" th:unless="${infoList == null || #lists.isEmpty(infoList)}">
                     <!-- 学生Tab导航 -->
                     <ul class="nav nav-tabs" id="myTab" role="tablist">
                         <li th:each="entry, iterStat : ${resultsTabStus}" class="nav-item">
@@ -117,8 +117,8 @@
                     </ul>
                     
                     <!-- Tab内容 -->
-                    <div class="tab-content" id="myTabContent">
-                        <div th:each="entry, iterStat : ${resultsTabStus}" th:id="${entry.key}" class="tab-pane fade"
+                    <div class="tab-content kn-fill" id="myTabContent">
+                        <div th:each="entry, iterStat : ${resultsTabStus}" th:id="${entry.key}" class="tab-pane fade kn-fill"
                                 th:classappend="${iterStat.index == 0} ? 'show active' : ''"
                                 role="tabpanel" th:aria-labelledby="${entry.key + '-tab'}">
                             <div th:replace="kn_extra_to_sche_001/tab_extra_by_stu :: lessonTable(${entry.key}, ${entry.value})"></div>

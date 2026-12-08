@@ -39,7 +39,7 @@
     <div class="container-fluid">
         <div class="row">
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_lsn_fee_001_link_active')}"></div>
-            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
+            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4 kn-fixed-head">
                 <!-- 标题条：标题 + 说明 -->
                 <div class="page-header">
                     <div>
@@ -101,8 +101,8 @@
                     </li>
                 </ul>
                 <!-- Tab 卡片项里显示 学生的排课一览 -->
-                <div class="tab-content" id="myTabContent" th:unless="${infoList == null || #lists.isEmpty(infoList)}">
-                    <div th:each="entry, iterStat : ${resultsTabStus}" th:id="${entry.key}" class="tab-pane fade"
+                <div class="tab-content kn-fill" id="myTabContent" th:unless="${infoList == null || #lists.isEmpty(infoList)}">
+                    <div th:each="entry, iterStat : ${resultsTabStus}" th:id="${entry.key}" class="tab-pane fade kn-fill"
                         th:classappend="${iterStat.index == 0} ? 'show active' : ''" role="tabpanel"
                         th:aria-labelledby="${entry.key + '-tab'}">
                         <div th:replace="kn_lsn_fee_001/tab_fee_by_stu :: lsnFeeTable(${entry.key}, ${entry.value})">

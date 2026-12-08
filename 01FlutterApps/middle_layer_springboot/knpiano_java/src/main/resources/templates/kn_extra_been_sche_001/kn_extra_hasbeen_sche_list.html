@@ -47,7 +47,7 @@
     <div class="container-fluid">
         <div class="row">
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_extra_hasbeen_sche_link_active')}"></div>
-            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
+            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4 kn-fixed-head">
                 <!-- 标题条：标题 + 说明 -->
                 <div class="page-header">
                     <div>
@@ -99,7 +99,7 @@
                 </div>
 
                 <!-- 明細部 Tab 以学生为单位的 Tab导航 -->
-                <div th:unless="${infoList == null || #lists.isEmpty(infoList)}">
+                <div class="kn-fill" th:unless="${infoList == null || #lists.isEmpty(infoList)}">
                     <ul class="nav nav-tabs" id="myTab" role="tablist">
                         <li th:each="entry, iterStat : ${resultsTabStus}" class="nav-item">
                             <a th:classappend="${iterStat.index == 0} ? 'nav-link active' : 'nav-link'"
@@ -109,8 +109,8 @@
                         </li>
                     </ul>
                     <!-- Tab 卡片项里显示 学生的排课一览 -->
-                    <div class="tab-content" id="myTabContent">
-                        <div th:each="entry, iterStat : ${resultsTabStus}" th:id="${entry.key}" class="tab-pane fade"
+                    <div class="tab-content kn-fill" id="myTabContent">
+                        <div th:each="entry, iterStat : ${resultsTabStus}" th:id="${entry.key}" class="tab-pane fade kn-fill"
                             th:classappend="${iterStat.index == 0} ? 'show active' : ''" role="tabpanel"
                             th:aria-labelledby="${entry.key + '-tab'}">
                             <div

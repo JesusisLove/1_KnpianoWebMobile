@@ -132,7 +132,7 @@
 </head>
 
 <body>
-    <div th:fragment="lessonTable(stuid, stuName)">
+    <div class="kn-fill" th:fragment="lessonTable(stuid, stuName)">
         <!-- 列控制按钮和菜单 -->
         <!-- 表格上方工具栏：一排列勾选框 -->
         <div class="table-toolbar">
@@ -152,7 +152,7 @@
                 <label><input type="checkbox" checked onchange="toggleColumn('col-memoReason')" /> 换正课无意义理由</label>
             </div>
         </div>
-        <div th:id="${stuid}" class="tab-pane fade" th:classappend="'show active'" style="overflow-x: auto; max-width: 100%;">
+        <div th:id="${stuid}" class="tab-pane fade kn-scroll" th:classappend="'show active'" style="overflow-x: auto; max-width: 100%;">
             <table class="table table-sm styled-table">
                 <thead>
                     <tr>

@@ -107,7 +107,7 @@
     <div class="container-fluid">
         <div class="row">
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_studoc_001_link_active')}"></div>
-            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
+            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4 kn-fixed-head">
                 
                 <!-- 标题条：标题 + 说明 + 新规按钮 -->
                 <div class="page-header">
@@ -166,8 +166,8 @@
                 </ul>
 
                 <!-- Tab 内容区域 -->
-                <div class="tab-content" id="myTabContent">
-                    <div th:each="entry, iterStat : ${resultsTabStus}" th:id="${entry.key}" class="tab-pane fade"
+                <div class="tab-content kn-fill" id="myTabContent">
+                    <div th:each="entry, iterStat : ${resultsTabStus}" th:id="${entry.key}" class="tab-pane fade kn-fill"
                         th:classappend="${iterStat.index == 0} ? 'show active' : ''" role="tabpanel"
                         th:aria-labelledby="${entry.key + '-tab'}">
                         <div th:replace="kn_studoc_001/tab_doc_by_stu :: stuDocTable(${entry.key}, ${entry.value})">

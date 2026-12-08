@@ -139,7 +139,7 @@
     <div class="container-fluid">
         <div class="row">
             <div th:replace="~{commons/bar::sidebar(activeUri='kn_advc_lsn_pay_list_link_active')}"></div>
-            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
+            <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4 kn-fixed-head">
                 <!-- 标题条：标题 + 说明 -->
                 <div class="page-header">
                     <div>
@@ -188,7 +188,7 @@
                 </div>
 
                 <!-- 课费预支付历史明細 -->
-                <div class="history-section" th:unless="${historyList == null || #lists.isEmpty(historyList)}">
+                <div class="history-section kn-fill" th:unless="${historyList == null || #lists.isEmpty(historyList)}">
                     <details class="biz-desc">
                         <summary>明细部的业务说明</summary>
                         <div class="biz-desc-body">
@@ -229,7 +229,7 @@
                         <span class="table-count">共 [[${#lists.size(historyList)}]] 条</span>
                     </div>
                     
-                    <div class="table-responsive">
+                    <div class="table-responsive kn-scroll">
                         <table class="table table-sm styled-table">
                             <thead>
                                 <tr>

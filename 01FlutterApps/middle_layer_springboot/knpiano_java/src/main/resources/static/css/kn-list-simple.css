@@ -692,3 +692,55 @@ main .alert p {
     background: #FAEEDA;
     color: #633806;
 }
+
+/* ===== 一览画面：标题、检索、显示列、标签栏、表头固定，只滚动明细 =====
+   main 加 kn-fixed-head 启用；
+   从 main 到表格之间的每一层容器加 kn-fill（最多占到剩余高度）；
+   包着表格、负责滚动的那一层加 kn-scroll。
+   窄屏幕（< 768px）不启用，仍整页滚动。 */
+@media (min-width: 768px) {
+    main.kn-fixed-head {
+        height: calc(100vh - 48px - 40px); /* 减去顶栏 48px 和 main 上下外边距 */
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    main.kn-fixed-head > * {
+        flex-shrink: 0;
+    }
+
+    /* 一般子元素不压缩；kn-fill / kn-scroll 写在后面，覆盖这一条 */
+    .kn-fixed-head .kn-fill > * {
+        flex-shrink: 0;
+    }
+
+    /* 0 1 auto：行少时按实际高度，不撑出空白；行多时压缩到窗口内再滚动 */
+    .kn-fixed-head .kn-fill {
+        flex: 0 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .kn-fixed-head .tab-content > .tab-pane.kn-fill.active {
+        display: flex;
+    }
+
+    /* 没选中的标签页照旧隐藏 */
+    .kn-fixed-head .tab-content > .tab-pane.kn-fill:not(.active) {
+        display: none;
+    }
+
+    .kn-fixed-head .kn-scroll {
+        flex: 0 1 auto;
+        min-height: 0;
+        overflow: auto;
+    }
+
+    .kn-fixed-head .kn-scroll thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+}

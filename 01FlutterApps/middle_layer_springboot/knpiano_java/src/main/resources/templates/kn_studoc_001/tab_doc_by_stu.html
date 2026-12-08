@@ -151,7 +151,7 @@
 </head>
 
 <body>
-    <div th:fragment="stuDocTable(stuid, stuName)">
+    <div class="kn-fill" th:fragment="stuDocTable(stuid, stuName)">
         <!-- 显示列：一排勾选框 -->
         <div class="table-toolbar">
             <div class="column-menu">
@@ -172,7 +172,7 @@
             </div>
         </div>
 
-        <div th:id="${stuid}" class="tab-pane fade" th:classappend="'show active'">
+        <div th:id="${stuid}" class="tab-pane fade kn-scroll" th:classappend="'show active'">
             <table class="table table-striped table-sm styled-table">
                 <thead>
                     <tr>
