@@ -45,7 +45,7 @@
                     </div>
                 </div>
                 <form th:action="@{/kn_05s003_subject_edabn}" method="post">
-                    <input type="hidden" name="_method" value="put" th:if="${c!=null}" />
+                    <input type="hidden" name="_method" value="put" th:if="${selectedinfo!=null}" />
                     <!-- 从子科目历史价格画面来的：保存后回到历史价格画面 -->
                     <input type="hidden" name="returnTo" th:if="${param.returnTo != null}" th:value="${param.returnTo[0]}" />
 
