@@ -292,6 +292,32 @@
                 </li>
             </ul>
         </div>
+
+        <!-- 菜单折叠列表：点模块标题展开/收起子菜单；打开画面时只展开当前画面所在的模块 -->
+        <style>
+            .sidebar-nav > li > a.menu-toggle { cursor: pointer; user-select: none; }
+            .sidebar-nav > li > a.menu-toggle::before {
+                content: '▸'; display: inline-block; width: 1em; transition: transform .15s;
+            }
+            .sidebar-nav > li.menu-open > a.menu-toggle::before { transform: rotate(90deg); }
+            .sidebar-nav > li:not(.menu-open) > .submenu { display: none; }
+        </style>
+        <script>
+            (function () {
+                var items = document.querySelectorAll('#sidebarMenu .sidebar-nav > li');
+                Array.prototype.forEach.call(items, function (li) {
+                    var title = li.querySelector(':scope > a.nav-link');
+                    var submenu = li.querySelector(':scope > .submenu');
+                    if (!title || !submenu) return;
+                    title.classList.add('menu-toggle');
+                    // 当前画面在这个模块里时，默认展开
+                    if (submenu.querySelector('.nav-link.active')) li.classList.add('menu-open');
+                    title.addEventListener('click', function () {
+                        li.classList.toggle('menu-open');
+                    });
+                });
+            })();
+        </script>
     </nav>
 </body>
 
