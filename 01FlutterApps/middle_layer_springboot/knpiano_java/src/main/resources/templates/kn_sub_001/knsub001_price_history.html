@@ -96,6 +96,24 @@
             background: #f2f2f2;
         }
 
+        /* 子科目列左边补一条跟着移动的边框线（TC-H03）：
+           表格是 border-collapse，边框由整张表统一画，不跟着 sticky 格子移动，
+           滑动后格子左边缘约 1px 没有遮住，年度列的字会透出来。用伪元素补一条线盖住 */
+        .price-table th.sub-name::before,
+        .price-table td.sub-name::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: -1px;
+            width: 1px;
+            background: #dee2e6;   /* = Bootstrap table-bordered 的边框色 */
+        }
+
+        .price-table thead th.sub-name::before {
+            background: #0F6E56;   /* = 表头的边框色 */
+        }
+
         .no-data {
             text-align: center;
             font-size: 18px;
