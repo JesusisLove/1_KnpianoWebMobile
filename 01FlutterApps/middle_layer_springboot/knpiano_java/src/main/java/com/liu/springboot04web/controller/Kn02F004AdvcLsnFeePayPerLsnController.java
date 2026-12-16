@@ -152,6 +152,12 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
                 item.put("processingMode", b.getProcessingMode());
                 item.put("existingLessonId", b.getExistingLessonId());
                 item.put("existingFeeId", b.getExistingFeeId());
+                /* 2026-12-16 BUG-20261116 Web端遗漏补修：把每节课自己的子科目、单价、课时分钟也传给存储过程（与手机端 Kn02F004AdvcLsnFeePayPerLsnController4Mobile 一致）。
+                   原因：2026-12-01 修复时只改了手机端，Web 端漏改。不传的话存储过程会退回用画面上选的那一个，
+                         跨了档案钢琴级别价格区间时，后面区间的课会按旧子科目、旧价格记账。 */
+                item.put("subjectSubId", b.getSubjectSubId());
+                item.put("subjectPrice", b.getSubjectPrice());
+                item.put("minutesPerLsn", b.getMinutesPerLsn());
                 previewList.add(item);
             }
 
@@ -162,13 +168,49 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
             Kn02F004AdvcLsnFeePayPerLsnBean bean = beans.get(0);
             kn02F004Dao.executeAdvcLsnFeePayPerLesson(bean, previewJson);
 
-            redirectAttributes.addFlashAttribute("successMessage", stuName + "的课费按课时预支付成功。");
+            // redirectAttributes.addFlashAttribute("successMessage", stuName + "的课费按课时预支付成功。");
+            /* 2026-12-16 BUG-20261116 Web端遗漏补修：N 节课跨了档案钢琴级别价格区间时，附上结果报告（含理由），与手机端一致 */
+            redirectAttributes.addFlashAttribute("successMessage", stuName + "的课费按课时预支付成功。" + makePriceIntervalReport(beans));
 
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("errorMessage", "预支付处理失败：" + e.getMessage());
         }
 
         return "redirect:/kn_advc_pay_per_lsn";
+    }
+
+    /* 2026-12-16 BUG-20261116 Web端遗漏补修 新增（与手机端 Kn02F004AdvcLsnFeePayPerLsnController4Mobile.makePriceIntervalReport 相同）
+       N 节课按排课日期的先后，把子科目和单价相同的连续几节归成一组。
+       只有一组（没有跨档案钢琴级别价格区间）时返回空字符串；
+       有两组以上时，返回每组的日期、子科目、单价和理由。 */
+    private String makePriceIntervalReport(List<Kn02F004AdvcLsnFeePayPerLsnBean> beans) {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+        List<String> groupLines = new ArrayList<>();
+        String lastKey = null;
+        StringBuilder dates = null;
+        String groupInfo = null;
+        for (Kn02F004AdvcLsnFeePayPerLsnBean b : beans) {
+            String key = b.getSubjectSubId() + "|" + b.getSubjectPrice();
+            String date = b.getSchedualDate() != null ? sdf.format(b.getSchedualDate()) : "";
+            if (!key.equals(lastKey)) {
+                if (dates != null) {
+                    groupLines.add(dates + " 的课：" + groupInfo);
+                }
+                dates = new StringBuilder(date);
+                groupInfo = b.getSubjectSubName() + "，单价 " + Math.round(b.getSubjectPrice()) + "。";
+                lastKey = key;
+            } else {
+                dates.append("、").append(date);
+            }
+        }
+        if (dates != null) {
+            groupLines.add(dates + " 的课：" + groupInfo);
+        }
+        if (groupLines.size() <= 1) {
+            return "";
+        }
+        return "\n" + String.join("\n", groupLines)
+             + "\n理由：这几节课跨了档案钢琴级别价格区间，每节课按自己的排课日期所在的区间计算子科目和单价。";
     }
 
     // 学生银行下拉列表框初期化

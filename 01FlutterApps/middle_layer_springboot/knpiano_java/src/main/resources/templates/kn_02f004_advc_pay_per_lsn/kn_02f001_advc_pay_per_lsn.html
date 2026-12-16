@@ -286,7 +286,8 @@
                 <h2 class="mt-4 mb-2">按课时学费预支付管理</h2>
                 <hr />
                 <div id="successMessageDiv" class="alert alert-success mt-3" style="display: none;" role="alert">
-                    <p id="successMessageContent"></p>
+                    <!-- 2026-12-16 BUG-20261116 Web端遗漏补修：成功消息后面可能附有多行的结果报告，按换行显示 -->
+                    <p id="successMessageContent" style="white-space: pre-line;"></p>
                 </div>
 
                 <b>第一步：选择学生、科目，输入预支付金额或课时数</b>
@@ -454,7 +455,12 @@
                                         th:data-schedual-date="${#dates.format(info.schedualDate, 'yyyy-MM-dd HH:mm')}"
                                         th:data-processing-mode="${info.processingMode}"
                                         th:data-existing-lesson-id="${info.existingLessonId}"
-                                        th:data-existing-fee-id="${info.existingFeeId}">
+                                        th:data-existing-fee-id="${info.existingFeeId}"
+                                        th:data-subject-sub-id="${info.subjectSubId}"
+                                        th:data-subject-sub-name="${info.subjectSubName}"
+                                        th:data-subject-price="${info.subjectPrice}"
+                                        th:data-minutes-per-lsn="${info.minutesPerLsn}">
+                                        <!-- 2026-12-16 BUG-20261116 Web端遗漏补修：每行保存自己的子科目、子科目名、单价、课时分钟（预览存储过程按每节课的排课日期取的值），执行时原样传回 -->
                                         <td th:text="${stat.index + 1}"></td>
                                         <td>[[${info.subjectName}]]</td>
                                         <td>[[${info.subjectSubName}]]</td>
@@ -474,8 +480,12 @@
                                 <tfoot>
                                     <tr>
                                         <td colspan="4" style="text-align:right;">合计:</td>
+                                        <!-- 2026-12-16 BUG-20261116 Web端遗漏补修：合计改为各节课单价相加（跨档案钢琴级别价格区间时单价不同），与手机端一致
                                         <td th:if="${infoList != null && !#lists.isEmpty(infoList)}"
                                             th:text="${'¥' + (infoList[0].subjectPrice * #lists.size(infoList))}"></td>
+                                        -->
+                                        <td th:if="${infoList != null && !#lists.isEmpty(infoList)}"
+                                            th:text="${'¥' + #numbers.formatDecimal(#aggregates.sum(infoList.![subjectPrice]), 1, 0)}"></td>
                                         <td th:if="${infoList != null}"
                                             th:text="${'共 ' + #lists.size(infoList) + ' 节课'}"></td>
                                     </tr>
@@ -751,11 +761,12 @@
             var stuId = document.getElementById('studentSelect').value;
             var stuName = document.getElementById('studentSelect').options[document.getElementById('studentSelect').selectedIndex].text;
             var subjectId = document.getElementById('subjectSelect').value;
-            var subjectSubId = document.getElementById('subjectSubIdHidden').value;
+            // 2026-12-16 BUG-20261116 Web端遗漏补修：子科目、子科目名、单价、课时分钟改为从明细每行取，下面 4 个不再使用
+            // var subjectSubId = document.getElementById('subjectSubIdHidden').value;
             var subjectName = document.getElementById('subjectNameHidden').value;
-            var subjectSubName = document.getElementById('subjectSubNameHidden').value;
-            var subjectPrice = parseFloat(document.getElementById('subjectPriceHidden').value);
-            var minutesPerLsn = parseInt(document.getElementById('minutesPerLsnHidden').value);
+            // var subjectSubName = document.getElementById('subjectSubNameHidden').value;
+            // var subjectPrice = parseFloat(document.getElementById('subjectPriceHidden').value);
+            // var minutesPerLsn = parseInt(document.getElementById('minutesPerLsnHidden').value);
             var lessonCount = parseInt(document.getElementById('lessonCountInput').value);
 
             // 构建完整的 Preview 结果列表
@@ -766,7 +777,13 @@
                     schedualDate: row.dataset.schedualDate,
                     processingMode: row.dataset.processingMode,
                     existingLessonId: row.dataset.existingLessonId || null,
-                    existingFeeId: row.dataset.existingFeeId || null
+                    existingFeeId: row.dataset.existingFeeId || null,
+                    // 2026-12-16 BUG-20261116 Web端遗漏补修：每条记录都带上这节课自己的子科目、子科目名、单价、课时分钟（与手机端一致）
+                    // 原因：N 节课跨了档案钢琴级别价格区间时，各节课的子科目和单价不同，不能都用画面上选的那一个。
+                    subjectSubId: row.dataset.subjectSubId,
+                    subjectSubName: row.dataset.subjectSubName,
+                    subjectPrice: parseFloat(row.dataset.subjectPrice),
+                    minutesPerLsn: parseInt(row.dataset.minutesPerLsn)
                 };
 
                 // 第一条记录添加基本信息
@@ -774,13 +791,15 @@
                     record.stuId = stuId;
                     record.stuName = stuName;
                     record.subjectId = subjectId;
-                    record.subjectSubId = subjectSubId;
+                    // 2026-12-16 BUG-20261116 Web端遗漏补修：子科目、单价、课时分钟不再用画面上选的值覆盖第一条记录自己的值（原因同上）
+                    // record.subjectSubId = subjectSubId;
                     record.subjectName = subjectName;
-                    record.subjectSubName = subjectSubName;
-                    record.classDuration = minutesPerLsn;
+                    // record.subjectSubName = subjectSubName;
+                    // record.classDuration = minutesPerLsn;
+                    record.classDuration = record.minutesPerLsn;
                     record.lessonType = 0;
-                    record.subjectPrice = subjectPrice;
-                    record.minutesPerLsn = minutesPerLsn;
+                    // record.subjectPrice = subjectPrice;
+                    // record.minutesPerLsn = minutesPerLsn;
                     record.bankId = bankId;
                     record.lessonCount = lessonCount;
                 }
