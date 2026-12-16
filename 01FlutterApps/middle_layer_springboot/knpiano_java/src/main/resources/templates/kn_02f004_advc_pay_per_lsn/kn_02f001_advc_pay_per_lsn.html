@@ -591,6 +591,8 @@
         // [Bug Fix 2026-02-11] 使用Thymeleaf获取正确的上下文路径URL
         var subjectsApiUrl = /*[[@{/kn_advc_pay_per_lsn/subjects}]]*/ '/kn_advc_pay_per_lsn/subjects';
         var executeApiUrl = /*[[@{/kn_advc_pay_per_lsn_execute}]]*/ '/kn_advc_pay_per_lsn_execute';
+        // 2026-12-16 执行后提示不显示的修正：执行后由画面自己跳回的首页URL
+        var indexPageUrl = /*[[@{/kn_advc_pay_per_lsn}]]*/ '/kn_advc_pay_per_lsn';
 
         document.addEventListener('DOMContentLoaded', function () {
             if (successMessage && successMessage !== 'null') {
@@ -813,10 +815,17 @@
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify(dataToSend),
+                /* 2026-12-16 执行后提示不显示的修正：不让浏览器自动跟随后台的「跳回首页」指示。
+                   原因：自动跟随时，浏览器在后台先打开一次首页，把后台暂存的成功/失败提示取走了，
+                         之后画面再打开首页时提示已经没有了。 */
+                redirect: 'manual'
             })
                 .then(function(response) {
-                    if (response.redirected) {
-                        window.location.replace(response.url);
+                    // if (response.redirected) {
+                    //     window.location.replace(response.url);
+                    // 2026-12-16 执行后提示不显示的修正：收到「跳回首页」的指示后，由画面自己打开一次首页（这一次才取出提示并显示）
+                    if (response.type === 'opaqueredirect') {
+                        window.location.replace(indexPageUrl);
                     } else if (!response.ok) {
                         throw new Error('Server response was not ok.');
                     }
