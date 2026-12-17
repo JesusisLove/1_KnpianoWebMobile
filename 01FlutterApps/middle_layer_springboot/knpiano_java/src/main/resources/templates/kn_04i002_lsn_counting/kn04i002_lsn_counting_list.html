@@ -80,6 +80,15 @@
                     </div>
                 </div>
             </form>
+            <!-- 2026-12-17 与Flutter一致：有满课时的行时，分「满课时」「未满课时」两个Tab显示（默认打开满课时） -->
+            <ul class="nav nav-tabs mb-2" id="lsnCountingTabs" style="display: none;">
+                <li class="nav-item">
+                    <a class="nav-link active" href="#" data-tab="full">✅🏆满课时 (<span id="fullCount">0</span>)</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="#" data-tab="notFull">未满课时</a>
+                </li>
+            </ul>
             <div class="table-responsive">
                 <table class="table table-striped table-sm">
                     <thead>
@@ -96,7 +105,9 @@
                    </tr>
                     </thead>
                     <tbody>
+                    <!-- 2026-12-17 满课时判断（与Flutter一致）：按月支付的科目（payStyle=1），且已完成计划课 >= 年度计划总课时 -->
                     <tr th:each="info:${infoList}"
+                        th:attr="data-full=${info.payStyle == 1 and (info.totalLsnCnt1 == null ? 0.0 : info.totalLsnCnt1) >= (info.yearLsnCnt == null ? 0.0 : info.yearLsnCnt)}"
                         th:style="${info.totalLsnCnt1 != null and info.totalLsnCnt1 != 0.0 and info.totalLsnCnt1 == (info.yearLsnCnt == null or info.yearLsnCnt == 0.0 ? 43.0 : info.yearLsnCnt)} ? 'color: green; font-weight: bold;' : ''">
                         <td>[[${info.stuId}]]</td>
                         <td>
@@ -174,6 +185,31 @@
         }
         if (currentMonthTo) {
             monthToSelect.value = currentMonthTo;
+        }
+
+        // 2026-12-17 满课时/未满课时 Tab 切换
+        var rows = document.querySelectorAll('tbody tr[data-full]');
+        var fullRows = Array.prototype.filter.call(rows, function(r) { return r.getAttribute('data-full') === 'true'; });
+        if (fullRows.length > 0) {
+            var tabs = document.getElementById('lsnCountingTabs');
+            document.getElementById('fullCount').textContent = fullRows.length;
+            tabs.style.display = '';
+            var showTab = function(tab) {
+                Array.prototype.forEach.call(rows, function(r) {
+                    var isFull = r.getAttribute('data-full') === 'true';
+                    r.style.display = (tab === 'full') === isFull ? '' : 'none';
+                });
+                Array.prototype.forEach.call(tabs.querySelectorAll('.nav-link'), function(a) {
+                    a.classList.toggle('active', a.getAttribute('data-tab') === tab);
+                });
+            };
+            Array.prototype.forEach.call(tabs.querySelectorAll('.nav-link'), function(a) {
+                a.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    showTab(this.getAttribute('data-tab'));
+                });
+            });
+            showTab('full');
         }
 
         // 🔧 2026-01-09 新增：年度变化时自动调整结束月份
