@@ -542,7 +542,7 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
     if (payStyle == 1 && yearLsnCntController.text.isNotEmpty) {
       // 按月付费且有值
       yearLsnCntValue = int.tryParse(yearLsnCntController.text);
-      if (yearLsnCntValue == null || yearLsnCntValue < 0) {
+      if (yearLsnCntValue == null || yearLsnCntValue <= 0) {
         // C类：输入错误提示
         KnDialog.showInfo(
           context, widget.knBgColor, widget.knFontColor,

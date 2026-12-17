@@ -281,8 +281,13 @@ public class Kn03D004StuDocController {
             msgList.add("请选择价格调整日期");
         }
 
-        if (knStudoc001Bean.getPayStyle() == 1 && knStudoc001Bean.getYearLsnCnt() == null) {
-            msgList.add("请输入年度计划总课时");
+        // 先判断收费方式：按月付费时年度计划总课时必须大于0；按课时付费不检查
+        if (knStudoc001Bean.getPayStyle() == 1) {
+            if (knStudoc001Bean.getYearLsnCnt() == null) {
+                msgList.add("请输入年度计划总课时");
+            } else if (knStudoc001Bean.getYearLsnCnt() <= 0) {
+                msgList.add("年度计划总课时必须大于0");
+            }
         }
 
         if (knStudoc001Bean.getMinutesPerLsn() == null || knStudoc001Bean.getMinutesPerLsn() == 0) {

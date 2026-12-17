@@ -75,7 +75,16 @@ public class Kn03D004StuDocController4Mobile {
 
     // 【新規编辑】画面にて、【保存】ボタンを押下
     @PostMapping("/mb_kn_studoc_001_save")
-    public void excuteInfoAdd(@RequestBody Kn03D004StuDocBean knStudoc001Bean) {
+    public ResponseEntity<?> excuteInfoAdd(@RequestBody Kn03D004StuDocBean knStudoc001Bean) {
+        // 先判断收费方式：按月付费时年度计划总课时必须大于0；按课时付费不检查（与Web端Kn03D004StuDocController的校验一致）
+        if (Integer.valueOf(1).equals(knStudoc001Bean.getPayStyle())) {
+            if (knStudoc001Bean.getYearLsnCnt() == null) {
+                return ResponseEntity.badRequest().body("请输入年度计划总课时");
+            } else if (knStudoc001Bean.getYearLsnCnt() <= 0) {
+                return ResponseEntity.badRequest().body("年度计划总课时必须大于0");
+            }
+        }
+
         // 因为是复合主键，只能通过从表里抽出记录来确定是新规操作还是更新操作
         boolean addNewMode = false;
 
@@ -86,6 +95,7 @@ public class Kn03D004StuDocController4Mobile {
         // 确认表里有没有记录，没有就insert，有记录就update
         addNewMode = (knStudoc001Dao.getInfoByKey(stuId, subjectId, subjectSubId, adjustedDate) == null);
         knStudoc001Dao.save(knStudoc001Bean, addNewMode);
+        return ResponseEntity.ok().build();
     }
 
     // 【档案一覧】削除ボタンを押下

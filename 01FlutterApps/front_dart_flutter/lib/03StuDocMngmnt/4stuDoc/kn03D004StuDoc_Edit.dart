@@ -673,10 +673,10 @@ class _StudentDocumentEditPageState extends State<StudentDocumentEditPage> {
 
     // 解析年度计划总课时
     int? yearLsnCntValue;
-    if (payStyle == 1 && yearLsnCntController.text.isNotEmpty) {
-      // 按月付费且有值
+    if (payStyle == 1) {
+      // 按月付费时必填：为空时 tryParse 返回 null，走下面的错误提示
       yearLsnCntValue = int.tryParse(yearLsnCntController.text);
-      if (yearLsnCntValue == null || yearLsnCntValue < 0) {
+      if (yearLsnCntValue == null || yearLsnCntValue <= 0) {
         showDialog(
           context: context,
           builder: (BuildContext context) {
