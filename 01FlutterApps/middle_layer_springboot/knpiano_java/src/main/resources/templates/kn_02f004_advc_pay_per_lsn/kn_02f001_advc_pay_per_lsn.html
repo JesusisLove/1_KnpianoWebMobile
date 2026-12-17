@@ -354,7 +354,8 @@
                             <div class="form-group mb-0">
                                 <label>预支付金额</label>
                                 <div class="d-flex align-items-center">
-                                    <input type="number" class="form-control" id="amountInput" style="width:140px;"
+                                    <!-- 2026-12-17 按课时预支付改善（勾选式）：加上 name，推算排课日期后预支付金额也保留显示（原来没有 name，推算后金额消失） -->
+                                    <input type="number" class="form-control" id="amountInput" name="amount" style="width:140px;"
                                         min="0" step="1"
                                         th:value="${advcPayMap != null && advcPayMap['amount'] != null ? advcPayMap['amount'] : ''}">
                                     <span class="ml-1">元</span>
@@ -423,9 +424,14 @@
                                     <dd>③有固定排课：根据开始年月+固定排课信息自动推算排课日期。</dd>
                                     <dd>④每节课的费用 = 课时单价（不像按月交费那样乘以4）。</dd>
                                     <dd>⑤注意：如果发现排课日期字体显示红色，就表示推算的该日期与系统当前日期相比已经过期了，但对预支付操作没有影响。</dd>
-                                    <dd>⑥重复执行预支付时，已经做过预支付或已支付的课程会被自动跳过，不会重复处理。</dd>
-                                    <dd>⑦处理模式分为A、B、C、D四种：A是新建预支付（绿色），B是既存未签到（橙色），C是已签未支付（紫色），D是已支付或已预支付（自动跳过，不显示在预览列表中）。</dd>
+                                    <!-- 2026-12-17 按课时预支付改善（勾选式）：「跳过」改为「处理对象外」；追加勾选、余额、＋－的说明 -->
+                                    <!-- <dd>⑥重复执行预支付时，已经做过预支付或已支付的课程会被自动跳过，不会重复处理。</dd> -->
+                                    <!-- <dd>⑦处理模式分为A、B、C、D四种：A是新建预支付（绿色），B是既存未签到（橙色），C是已签未支付（紫色），D是已支付或已预支付（自动跳过，不显示在预览列表中）。</dd> -->
+                                    <dd>⑥重复执行预支付时，已经做过预支付或已支付的课程是处理对象外，不会重复处理。</dd>
+                                    <dd>⑦处理模式分为A、B、C、D四种：A是新建预支付（绿色），B是既存未签到（橙色），C是已签未支付（紫色），D是已支付或已预支付（处理对象外，不显示在预览列表中）。</dd>
                                     <dd>⑧历史记录中「使用中」表示待消化，「使用完」表示已签到确认。</dd>
+                                    <dd>⑨明细里打勾的课是本次支付的对象，没打勾的课不处理。零碎课按实际时长计算节数和金额。有备注的课默认不勾，请看了备注自己判断。</dd>
+                                    <dd>⑩余额和剩余预支付课时都为 0 时，「课费预支付」按钮才可用。行数不够时点「＋」追加下一节课，多加了点「－」删掉。</dd>
                                 </dl>
                             </div>
                         </div>
@@ -444,12 +450,17 @@
                             <table class="table styled-table table-sm" id="scheduleTable">
                                 <thead>
                                     <tr>
+                                        <!-- 2026-12-17 按课时预支付改善（勾选式）：追加 勾选、节数、金额、备注 列 -->
+                                        <th>勾选</th>
                                         <th>No.</th>
                                         <th>科目名称</th>
                                         <th>子科目</th>
                                         <th>课时单价</th>
                                         <th>推算排课日期</th>
                                         <th>处理模式</th>
+                                        <th>节数</th>
+                                        <th>金额</th>
+                                        <th>备注</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -461,7 +472,13 @@
                                         th:data-subject-sub-id="${info.subjectSubId}"
                                         th:data-subject-sub-name="${info.subjectSubName}"
                                         th:data-subject-price="${info.subjectPrice}"
-                                        th:data-minutes-per-lsn="${info.minutesPerLsn}">
+                                        th:data-minutes-per-lsn="${info.minutesPerLsn}"
+                                        th:data-class-duration="${info.classDuration}"
+                                        th:data-lsn-count="${info.lsnCount}"
+                                        th:data-actual-fee="${info.actualFee}"
+                                        th:data-memo="${info.memo}">
+                                        <!-- 2026-12-17 按课时预支付改善（勾选式）：每行保存实际时长、节数、实际金额、备注 -->
+                                        <td><input type="checkbox" class="row-check"></td>
                                         <!-- 2026-12-16 BUG-20261116 Web端遗漏补修：每行保存自己的子科目、子科目名、单价、课时分钟（预览存储过程按每节课的排课日期取的值），执行时原样传回 -->
                                         <td th:text="${stat.index + 1}"></td>
                                         <td>[[${info.subjectName}]]</td>
@@ -477,22 +494,43 @@
                                             <span th:case="'B'" class="mode-badge mode-badge-b">既存未签</span>
                                             <span th:case="'C'" class="mode-badge mode-badge-c">已签未付</span>
                                         </td>
+                                        <td class="col-lsn-count"></td>
+                                        <td class="col-actual-fee"></td>
+                                        <td>[[${info.memo}]]</td>
                                     </tr>
                                 </tbody>
+                                <!-- 2026-12-17 按课时预支付改善（勾选式）：底部改为统计勾选的行，并显示余额、剩余预支付课时（由 JS 计算） -->
+                                <tfoot>
+                                    <tr>
+                                        <td colspan="10" style="text-align:right;">
+                                            合计：<span id="checkedFee">¥0</span>　余额：<span id="balanceFee">¥0</span>　／　
+                                            共 <span id="checkedCount">0</span> 节课　剩余预支付课时：<span id="remainCount">0</span> 节
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                                <!--
                                 <tfoot>
                                     <tr>
                                         <td colspan="4" style="text-align:right;">合计:</td>
+                                -->
                                         <!-- 2026-12-16 BUG-20261116 Web端遗漏补修：合计改为各节课单价相加（跨档案钢琴级别价格区间时单价不同），与手机端一致
                                         <td th:if="${infoList != null && !#lists.isEmpty(infoList)}"
                                             th:text="${'¥' + (infoList[0].subjectPrice * #lists.size(infoList))}"></td>
                                         -->
+                                <!--
                                         <td th:if="${infoList != null && !#lists.isEmpty(infoList)}"
                                             th:text="${'¥' + #numbers.formatDecimal(#aggregates.sum(infoList.![subjectPrice]), 1, 0)}"></td>
                                         <td th:if="${infoList != null}"
                                             th:text="${'共 ' + #lists.size(infoList) + ' 节课'}"></td>
                                     </tr>
                                 </tfoot>
+                                -->
                             </table>
+                        </div>
+                        <!-- 2026-12-17 按课时预支付改善（勾选式）：行数不够时追加下一节课（＋），删掉追加的行（－） -->
+                        <div class="mt-2">
+                            <button type="button" id="addRowButton" class="btn btn-outline-primary btn-sm">＋</button>
+                            <button type="button" id="removeRowButton" class="btn btn-outline-secondary btn-sm" disabled>－</button>
                         </div>
                     </div>
 
@@ -517,7 +555,8 @@
                             </option>
                         </select>
                     </div>
-                    <button type="button" id="prepayButton" class="btn btn-green btn-execute">课费预支付</button>
+                    <!-- 2026-12-17 按课时预支付改善（勾选式）：初始化时不可用，余额 = 0 且剩余预支付课时 = 0 时才可用 -->
+                    <button type="button" id="prepayButton" class="btn btn-green btn-execute" disabled>课费预支付</button>
                 </div>
                 <hr />
 
@@ -595,6 +634,11 @@
         var executeApiUrl = /*[[@{/kn_advc_pay_per_lsn_execute}]]*/ '/kn_advc_pay_per_lsn_execute';
         // 2026-12-16 执行后提示不显示的修正：执行后由画面自己跳回的首页URL
         var indexPageUrl = /*[[@{/kn_advc_pay_per_lsn}]]*/ '/kn_advc_pay_per_lsn';
+        // 2026-12-17 按课时预支付改善（勾选式）：「＋」按钮取下一节课用的URL，和推算排课日期时的检索条件
+        var rowsApiUrl = /*[[@{/kn_advc_pay_per_lsn/rows}]]*/ '/kn_advc_pay_per_lsn/rows';
+        var searchedYear = /*[[${advcPayMap != null ? advcPayMap['selectedyear'] : null}]]*/ null;
+        var searchedMonth = /*[[${advcPayMap != null ? advcPayMap['selectedmonth'] : null}]]*/ null;
+        var searchedSubjectSubId = /*[[${advcPayMap != null ? advcPayMap['subjectSubId'] : null}]]*/ null;
 
         document.addEventListener('DOMContentLoaded', function () {
             if (successMessage && successMessage !== 'null') {
@@ -615,7 +659,172 @@
 
             // 更新按钮状态
             updateSearchButtonState();
+
+            // 2026-12-17 按课时预支付改善（勾选式）：明细的初始勾选、节数和金额显示、底部合计
+            initScheduleRows();
         });
+
+        /* 2026-12-17 按课时预支付改善（勾选式） 新增开始 */
+        // 节数的显示（整数显示整数，零碎课最多显示 2 位小数）
+        function formatCount(n) {
+            return (Math.round(n * 100) / 100).toString();
+        }
+
+        function getScheduleRows() {
+            var table = document.getElementById('scheduleTable');
+            return table ? Array.prototype.slice.call(table.querySelectorAll('tbody tr')) : [];
+        }
+
+        // 一行的节数和金额显示
+        function fillRowCells(row) {
+            row.querySelector('.col-lsn-count').textContent = formatCount(parseFloat(row.dataset.lsnCount) || 0);
+            row.querySelector('.col-actual-fee').textContent = '¥' + (parseFloat(row.dataset.actualFee) || 0);
+        }
+
+        // 初始勾选：从最早的行开始按日期顺序勾，勾到累计节数达到「预支付课时」为止；
+        // 有备注的行不勾；勾上会超过预支付课时的行及其后的行不勾
+        function initScheduleRows() {
+            var rows = getScheduleRows();
+            if (rows.length === 0) { return; }
+            var target = parseInt(document.getElementById('lessonCountInput').value) || 0;
+            var cum = 0;
+            var stopped = false;
+            rows.forEach(function (row) {
+                fillRowCells(row);
+                var check = row.querySelector('.row-check');
+                check.addEventListener('change', updateTotals);
+                if (row.dataset.memo) { check.checked = false; return; }
+                var cnt = parseFloat(row.dataset.lsnCount) || 0;
+                if (!stopped && cum + cnt <= target + 0.0001) {
+                    check.checked = true;
+                    cum += cnt;
+                } else {
+                    check.checked = false;
+                    stopped = true;
+                }
+            });
+            updateTotals();
+        }
+
+        // 底部合计、余额、剩余预支付课时的计算，以及「＋」「－」「课费预支付」按钮的可用控制
+        function updateTotals() {
+            var rows = getScheduleRows();
+            if (rows.length === 0) { return; }
+            var amount = parseFloat(document.getElementById('amountInput').value) || 0;
+            var target = parseInt(document.getElementById('lessonCountInput').value) || 0;
+            var feeCents = 0;
+            var cnt = 0;
+            rows.forEach(function (row) {
+                if (row.querySelector('.row-check').checked) {
+                    feeCents += Math.round((parseFloat(row.dataset.actualFee) || 0) * 100);
+                    cnt += parseFloat(row.dataset.lsnCount) || 0;
+                }
+            });
+            // 金额按「分」比较，节数允许 0.01 以内的误差（例：15÷45 的小数相加不会正好等于 1）
+            var balanceCents = Math.round(amount * 100) - feeCents;
+            var remain = target - cnt;
+            if (Math.abs(remain) < 0.01) { remain = 0; }
+            document.getElementById('checkedFee').textContent = '¥' + (feeCents / 100);
+            document.getElementById('balanceFee').textContent = '¥' + (balanceCents / 100);
+            document.getElementById('checkedCount').textContent = formatCount(cnt);
+            document.getElementById('remainCount').textContent = formatCount(remain);
+
+            var addedRows = rows.filter(function (r) { return r.dataset.added === '1'; });
+            // 「＋」：余额 > 0 时可用
+            document.getElementById('addRowButton').disabled = !(balanceCents > 0);
+            // 「－」：有用「＋」追加的行时可用
+            document.getElementById('removeRowButton').disabled = addedRows.length === 0;
+            // 「课费预支付」：余额 = 0 并且 剩余预支付课时 = 0 时可用
+            document.getElementById('prepayButton').disabled = !(balanceCents === 0 && remain === 0);
+        }
+
+        // 「＋」：取明细最后一行之后的下一节课，追加到明细最后（自动打勾）
+        function addNextRow() {
+            var rows = getScheduleRows();
+            var stuId = document.getElementById('studentSelect').value;
+            var subjectId = document.getElementById('subjectSelect').value;
+            var url = rowsApiUrl
+                + '?stuId=' + encodeURIComponent(stuId)
+                + '&yearMonth=' + encodeURIComponent(searchedYear + '-' + searchedMonth)
+                + '&lessonCount=' + (rows.length + 1)
+                + '&subjectId=' + encodeURIComponent(subjectId)
+                + '&subjectSubId=' + encodeURIComponent(searchedSubjectSubId);
+            document.getElementById('addRowButton').disabled = true;
+            fetch(url)
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    if (!data || data.length <= rows.length) {
+                        KnDialog.alert('推算不出下一节课。', '输入提示');
+                        updateTotals();
+                        return;
+                    }
+                    appendRow(data[data.length - 1], rows.length + 1);
+                    updateTotals();
+                })
+                .catch(function (error) {
+                    console.error('取得下一节课失败:', error);
+                    KnDialog.error('取得下一节课失败：' + error.message);
+                    updateTotals();
+                });
+        }
+
+        function appendRow(info, no) {
+            var tbody = document.querySelector('#scheduleTable tbody');
+            var tr = document.createElement('tr');
+            tr.dataset.added = '1';
+            tr.dataset.schedualDate = info.schedualDate;
+            tr.dataset.processingMode = info.processingMode;
+            tr.dataset.existingLessonId = info.existingLessonId || '';
+            tr.dataset.existingFeeId = info.existingFeeId || '';
+            tr.dataset.subjectSubId = info.subjectSubId;
+            tr.dataset.subjectSubName = info.subjectSubName;
+            tr.dataset.subjectPrice = info.subjectPrice;
+            tr.dataset.minutesPerLsn = info.minutesPerLsn;
+            tr.dataset.classDuration = info.classDuration;
+            tr.dataset.lsnCount = info.lsnCount;
+            tr.dataset.actualFee = info.actualFee;
+            tr.dataset.memo = info.memo || '';
+            var badge = { 'A': ['mode-badge-a', '新建'], 'B': ['mode-badge-b', '既存未签'], 'C': ['mode-badge-c', '已签未付'] }[info.processingMode] || ['', info.processingMode];
+            var isPast = new Date(info.schedualDate.replace(' ', 'T')) < new Date();
+            var cells = [
+                '<input type="checkbox" class="row-check" checked>',
+                no,
+                info.subjectName,
+                info.subjectSubName,
+                '¥' + info.subjectPrice,
+                '<span class="' + (isPast ? 'past-date' : '') + '">' + info.schedualDate + '</span>',
+                '<span class="mode-badge ' + badge[0] + '">' + badge[1] + '</span>',
+                '<span class="col-lsn-count"></span>',
+                '<span class="col-actual-fee"></span>',
+                ''
+            ];
+            cells.forEach(function (c, i) {
+                var td = document.createElement('td');
+                if (i === 7) { td.className = 'col-lsn-count'; }
+                else if (i === 8) { td.className = 'col-actual-fee'; }
+                else if (i === 9) { td.textContent = info.memo || ''; }
+                else { td.innerHTML = c; }
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+            fillRowCells(tr);
+            tr.querySelector('.row-check').addEventListener('change', updateTotals);
+        }
+
+        // 「－」：删掉最后一行用「＋」追加的课
+        function removeLastAddedRow() {
+            var addedRows = getScheduleRows().filter(function (r) { return r.dataset.added === '1'; });
+            if (addedRows.length > 0) {
+                addedRows[addedRows.length - 1].remove();
+            }
+            updateTotals();
+        }
+
+        if (document.getElementById('addRowButton')) {
+            document.getElementById('addRowButton').addEventListener('click', addNextRow);
+            document.getElementById('removeRowButton').addEventListener('click', removeLastAddedRow);
+        }
+        /* 2026-12-17 按课时预支付改善（勾选式） 新增结束 */
 
         // 初始化科目单价（页面回显时）
         function initSubjectPrice() {
@@ -713,6 +922,8 @@
                 errorDiv.style.display = 'none';
             }
             updateSearchButtonState();
+            // 2026-12-17 按课时预支付改善（勾选式）：预支付金额变化时重算余额
+            updateTotals();
         });
 
         // 课时数输入 → 自动计算金额
@@ -723,6 +934,8 @@
                 document.getElementById('amountError').style.display = 'none';
             }
             updateSearchButtonState();
+            // 2026-12-17 按课时预支付改善（勾选式）：预支付课时变化时重算剩余预支付课时
+            updateTotals();
         });
 
         // 更新「推算排课日期」按钮的启用/禁用状态
@@ -755,7 +968,9 @@
                 return;
             }
 
-            var rows = scheduleTable.querySelectorAll('tbody tr');
+            // var rows = scheduleTable.querySelectorAll('tbody tr');
+            // 2026-12-17 按课时预支付改善（勾选式）：只把打勾的行发送给后台，未打勾的行（对象外课程）不处理
+            var rows = getScheduleRows().filter(function (r) { return r.querySelector('.row-check').checked; });
             if (!rows || rows.length === 0) {
                 KnDialog.alert('没有排课日期数据。', '输入提示');
                 return;
@@ -787,7 +1002,9 @@
                     subjectSubId: row.dataset.subjectSubId,
                     subjectSubName: row.dataset.subjectSubName,
                     subjectPrice: parseFloat(row.dataset.subjectPrice),
-                    minutesPerLsn: parseInt(row.dataset.minutesPerLsn)
+                    minutesPerLsn: parseInt(row.dataset.minutesPerLsn),
+                    // 2026-12-17 按课时预支付改善（勾选式）：这节课的实际金额（零碎课按实际时长折算），存储过程按它写支付记录
+                    actualFee: parseFloat(row.dataset.actualFee)
                 };
 
                 // 第一条记录添加基本信息

@@ -31,6 +31,10 @@ BEGIN
     --   A = 无既存课程 → INSERT lesson + fee + pay + advc_pay
     --   B = 未签到既存课程 → 复用lesson，INSERT fee + pay
     --   C = 已签到未支付既存课程 → 复用lesson+fee，INSERT pay
+    --
+    -- 2026-12-17 按课时预支付改善（勾选式）：
+    --   ① 前端只把打勾的行放进 JSON，未打勾的行（对象外课程）不传，本 SP 完全不处理
+    --   ② 模式 B、C 写入支付记录 lsn_pay 时，改用每行的实际金额 actualFee（零碎课按实际时长折算）
     -- ============================================================
 
     -- 声明常量
@@ -62,6 +66,10 @@ BEGIN
     DECLARE v_row_minutes INT;
     DECLARE v_row_price_str VARCHAR(32);
     DECLARE v_row_minutes_str VARCHAR(32);
+
+    /* 2026-12-17 按课时预支付改善（勾选式）：每节课的实际金额（来自 Preview 结果） */
+    DECLARE v_row_actual_fee DECIMAL(10,2);
+    DECLARE v_row_actual_fee_str VARCHAR(32);
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -123,6 +131,15 @@ BEGIN
         IF v_row_price <= 0 THEN SET v_row_price = p_subject_price; END IF;
         IF v_row_minutes <= 0 THEN SET v_row_minutes = p_minutes_per_lsn; END IF;
         /* 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价 修正结束 */
+
+        /* 2026-12-17 按课时预支付改善（勾选式）：取这节课的实际金额。JSON 里没有时（旧版本前端）用单价（整节） */
+        SET v_row_actual_fee_str = JSON_UNQUOTE(JSON_EXTRACT(p_preview_json, CONCAT('$[', v_idx, '].actualFee')));
+        IF v_row_actual_fee_str IS NULL OR v_row_actual_fee_str = 'null' OR v_row_actual_fee_str = '' THEN
+            SET v_row_actual_fee = v_row_price;
+        ELSE
+            SET v_row_actual_fee = CAST(v_row_actual_fee_str AS DECIMAL(10,2));
+        END IF;
+        IF v_row_actual_fee <= 0 THEN SET v_row_actual_fee = v_row_price; END IF;
 
         SET v_lsn_month = DATE_FORMAT(v_schedual_date, '%Y-%m');
         SET v_processed_count = v_processed_count + 1;
@@ -199,7 +216,9 @@ BEGIN
             ) VALUES (
                 -- 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：单价改用这节课自己的值（原因见循环开头）
                 -- v_lsn_pay_id, v_lsn_fee_id, p_subject_price, p_bank_id, v_lsn_month, CURDATE()
-                v_lsn_pay_id, v_lsn_fee_id, v_row_price, p_bank_id, v_lsn_month, CURDATE()
+                -- 2026-12-17 按课时预支付改善（勾选式）：支付金额改用实际金额（原因：零碎课按整节单价付款会多收钱）
+                -- v_lsn_pay_id, v_lsn_fee_id, v_row_price, p_bank_id, v_lsn_month, CURDATE()
+                v_lsn_pay_id, v_lsn_fee_id, v_row_actual_fee, p_bank_id, v_lsn_month, CURDATE()
             );
 
             SET v_step_result = CONCAT('B模式完成 复用lesson:', v_lesson_id);
@@ -216,7 +235,9 @@ BEGIN
             ) VALUES (
                 -- 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：单价改用这节课自己的值（原因见循环开头）
                 -- v_lsn_pay_id, v_lsn_fee_id, p_subject_price, p_bank_id, v_lsn_month, CURDATE()
-                v_lsn_pay_id, v_lsn_fee_id, v_row_price, p_bank_id, v_lsn_month, CURDATE()
+                -- 2026-12-17 按课时预支付改善（勾选式）：支付金额改用实际金额（原因：零碎课按整节单价付款会多收钱）
+                -- v_lsn_pay_id, v_lsn_fee_id, v_row_price, p_bank_id, v_lsn_month, CURDATE()
+                v_lsn_pay_id, v_lsn_fee_id, v_row_actual_fee, p_bank_id, v_lsn_month, CURDATE()
             );
 
             -- C-2: 更新fee的own_flg为已支付（关键步骤！）

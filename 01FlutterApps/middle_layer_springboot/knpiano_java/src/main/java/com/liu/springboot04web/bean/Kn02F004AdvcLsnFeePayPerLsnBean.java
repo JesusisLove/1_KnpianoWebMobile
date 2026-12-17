@@ -13,6 +13,11 @@ public class Kn02F004AdvcLsnFeePayPerLsnBean extends Kn02F003AdvcLsnFeePayBean {
     // Preview SP返回的显示顺序（1~N）
     private Integer sequenceNo;
 
+    // 2026-12-17 按课时预支付改善（勾选式）：Preview SP 返回的节数（实际时长÷标准分钟，最大为1）、实际金额（单价×节数）、课程备注
+    private Float lsnCount;
+    private Float actualFee;
+    private String memo;
+
     public Integer getLessonCount() {
         return lessonCount;
     }
@@ -42,5 +47,23 @@ public class Kn02F004AdvcLsnFeePayPerLsnBean extends Kn02F003AdvcLsnFeePayBean {
     }
     public void setSequenceNo(Integer sequenceNo) {
         this.sequenceNo = sequenceNo;
+    }
+    public Float getLsnCount() {
+        return lsnCount;
+    }
+    public void setLsnCount(Float lsnCount) {
+        this.lsnCount = lsnCount;
+    }
+    public Float getActualFee() {
+        return actualFee;
+    }
+    public void setActualFee(Float actualFee) {
+        this.actualFee = actualFee;
+    }
+    public String getMemo() {
+        return memo;
+    }
+    public void setMemo(String memo) {
+        this.memo = memo;
     }
 }

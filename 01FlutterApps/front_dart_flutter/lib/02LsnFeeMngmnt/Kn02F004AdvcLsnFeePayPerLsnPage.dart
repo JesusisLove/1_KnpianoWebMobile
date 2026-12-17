@@ -68,6 +68,9 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
   String? amountError;
 
   List<int> months = List.generate(12, (index) => index + 1);
+  // 2026-12-17 按课时预支付改善（勾选式）：推算排课日期时的检索年月（「＋」取下一节课时用）
+  String _searchedYearMonth = '';
+  bool _isAddingRow = false;
   static const double controlHeight = 40.0;
 
   @override
@@ -142,6 +145,8 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
 
     final String yearMonth =
         '$selectedYear-${selectedMonth.toString().padLeft(2, '0')}';
+    // 2026-12-17 按课时预支付改善（勾选式）：记下检索年月，「＋」取下一节课时用同一个条件
+    _searchedYearMonth = yearMonth;
     final String apiUrl =
         '${KnConfig.apiBaseUrl}${Constants.apiAdvcLsnFeePayPerLsnInfo}/${widget.stuId}/$yearMonth'
         '?lessonCount=$lessonCount'
@@ -163,6 +168,10 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
             try {
               DateTime date =
                   DateFormat('yyyy-MM-dd HH:mm').parse(bean.schedualDate);
+              // schedulePreviewList.add({
+              // 2026-12-17 按课时预支付改善（勾选式）：每行的内容改由 _toPreviewItem 生成（「＋」追加的行也共用）
+              schedulePreviewList.add(_toPreviewItem(bean, date));
+              /*
               schedulePreviewList.add({
                 'no': bean.sequenceNo ?? (schedulePreviewList.length + 1),
                 'subjectName': bean.subjectName,
@@ -177,6 +186,7 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                 'existingLessonId': bean.existingLessonId,  // B/C模式需要
                 'existingFeeId': bean.existingFeeId,        // C模式需要
               });
+              */
             } catch (e) {
               print('日期解析错误: ${bean.schedualDate}');
             }
@@ -184,6 +194,8 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
           if (schedulePreviewList.isEmpty) {
             _hasSchedule = false;
           }
+          // 2026-12-17 按课时预支付改善（勾选式）：初始勾选
+          _initChecks();
         } else {
           _hasSchedule = false;
           schedulePreviewList = [];
@@ -193,6 +205,140 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
       throw Exception('Failed to load schedule info');
     }
   }
+
+  /* 2026-12-17 按课时预支付改善（勾选式） 新增开始 */
+  // 预览列表一行的内容
+  Map<String, dynamic> _toPreviewItem(
+      Kn02F004AdvcLsnFeePayPerLsnBean bean, DateTime date) {
+    return {
+      'no': bean.sequenceNo ?? (schedulePreviewList.length + 1),
+      'subjectName': bean.subjectName,
+      'subjectSubName': bean.subjectSubName,
+      'subjectPrice': bean.subjectPrice,
+      'subjectSubId': bean.subjectSubId,
+      'minutesPerLsn': bean.minutesPerLsn,
+      'schedualDate': bean.schedualDate,
+      'isPast': date.isBefore(DateTime.now()),
+      'processingMode': bean.processingMode ?? 'A',
+      'existingLessonId': bean.existingLessonId, // B/C模式需要
+      'existingFeeId': bean.existingFeeId, // C模式需要
+      'lsnCount': bean.lsnCount, // 节数（零碎课按实际时长折算）
+      'actualFee': bean.actualFee, // 实际金额
+      'memo': bean.memo ?? '', // 课程备注
+      'checked': false, // 是否本次支付对象
+      'added': false, // 是否用「＋」追加的行
+    };
+  }
+
+  // 初始勾选：从最早的行开始按日期顺序勾，勾到累计节数达到「预支付课时」为止；
+  // 有备注的行不勾；勾上会超过预支付课时的行及其后的行不勾
+  void _initChecks() {
+    double cum = 0;
+    bool stopped = false;
+    for (var item in schedulePreviewList) {
+      if ((item['memo'] as String).isNotEmpty) {
+        item['checked'] = false;
+        continue;
+      }
+      double cnt = item['lsnCount'] as double;
+      if (!stopped && cum + cnt <= lessonCount + 0.0001) {
+        item['checked'] = true;
+        cum += cnt;
+      } else {
+        item['checked'] = false;
+        stopped = true;
+      }
+    }
+  }
+
+  String _formatCount(double n) {
+    double r = (n * 100).round() / 100;
+    return r == r.roundToDouble() ? r.toStringAsFixed(0) : r.toString();
+  }
+
+  // 勾选累计金额（按「分」计算）
+  int get _checkedFeeCents => schedulePreviewList
+      .where((e) => e['checked'] == true)
+      .fold<int>(0, (sum, e) => sum + ((e['actualFee'] as double) * 100).round());
+
+  // 勾选累计节数
+  double get _checkedCount => schedulePreviewList
+      .where((e) => e['checked'] == true)
+      .fold<double>(0, (sum, e) => sum + (e['lsnCount'] as double));
+
+  // 余额（分）= 预支付金额 − 勾选累计金额
+  int get _balanceCents =>
+      ((double.tryParse(_amountController.text) ?? 0) * 100).round() -
+      _checkedFeeCents;
+
+  // 剩余预支付课时 = 预支付课时 − 勾选累计节数（0.01 以内的误差视为 0，例：15÷45 的小数相加不会正好等于 1）
+  double get _remainCount {
+    double r = lessonCount - _checkedCount;
+    return r.abs() < 0.01 ? 0 : r;
+  }
+
+  bool get _hasAddedRow => schedulePreviewList.any((e) => e['added'] == true);
+
+  // 「课费预支付」按钮：余额 = 0 并且 剩余预支付课时 = 0 时可用
+  bool get _canExecute =>
+      schedulePreviewList.isNotEmpty && _balanceCents == 0 && _remainCount == 0;
+
+  // 「＋」：取明细最后一行之后的下一节课，追加到明细最后（自动打勾）
+  Future<void> _addNextRow() async {
+    if (selectedSubject == null || _isAddingRow) return;
+    setState(() {
+      _isAddingRow = true;
+    });
+    final String apiUrl =
+        '${KnConfig.apiBaseUrl}${Constants.apiAdvcLsnFeePayPerLsnInfo}/${widget.stuId}/$_searchedYearMonth'
+        '?lessonCount=${schedulePreviewList.length + 1}'
+        '&subjectId=${selectedSubject!.subjectId}'
+        '&subjectSubId=${selectedSubject!.subjectSubId}';
+    try {
+      final response = await http.get(Uri.parse(apiUrl));
+      if (response.statusCode != 200) {
+        throw Exception('Failed to load next lesson');
+      }
+      List<dynamic> jsonList = json.decode(utf8.decode(response.bodyBytes));
+      if (jsonList.length <= schedulePreviewList.length) {
+        if (mounted) {
+          KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+              KnMsg.i.titleError, '推算不出下一节课。');
+        }
+        return;
+      }
+      final bean = Kn02F004AdvcLsnFeePayPerLsnBean.fromJson(jsonList.last);
+      final date = DateFormat('yyyy-MM-dd HH:mm').parse(bean.schedualDate);
+      setState(() {
+        final item = _toPreviewItem(bean, date);
+        item['checked'] = true;
+        item['added'] = true;
+        schedulePreviewList.add(item);
+      });
+    } catch (e) {
+      if (mounted) {
+        KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+            KnMsg.i.titleError, '取得下一节课失败：$e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isAddingRow = false;
+        });
+      }
+    }
+  }
+
+  // 「－」：删掉最后一行用「＋」追加的课
+  void _removeLastAddedRow() {
+    int idx = schedulePreviewList.lastIndexWhere((e) => e['added'] == true);
+    if (idx >= 0) {
+      setState(() {
+        schedulePreviewList.removeAt(idx);
+      });
+    }
+  }
+  /* 2026-12-17 按课时预支付改善（勾选式） 新增结束 */
 
   // 科目选择变更
   void _onSubjectChanged(Kn02F004AdvcLsnFeePayPerLsnBean? subject) {
@@ -433,8 +579,13 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
 
     // 第一条记录包含基本信息（学生、科目、银行等）
     // 后续记录只包含排课信息（日期、模式、既存ID）
-    for (int i = 0; i < schedulePreviewList.length; i++) {
-      var item = schedulePreviewList[i];
+    // for (int i = 0; i < schedulePreviewList.length; i++) {
+    //   var item = schedulePreviewList[i];
+    // 2026-12-17 按课时预支付改善（勾选式）：只把打勾的行发送给后台，未打勾的行（对象外课程）不处理
+    final checkedList =
+        schedulePreviewList.where((e) => e['checked'] == true).toList();
+    for (int i = 0; i < checkedList.length; i++) {
+      var item = checkedList[i];
       var record = <String, dynamic>{
         'schedualDate': item['schedualDate'],
         'processingMode': item['processingMode'],
@@ -446,6 +597,8 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
         'subjectSubName': item['subjectSubName'],
         'subjectPrice': item['subjectPrice'],
         'minutesPerLsn': item['minutesPerLsn'],
+        // 2026-12-17 按课时预支付改善（勾选式）：这节课的实际金额（零碎课按实际时长折算），存储过程按它写支付记录
+        'actualFee': item['actualFee'],
       };
 
       // 第一条记录添加基本信息
@@ -1065,6 +1218,15 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                                       }
                                       return ListTile(
                                         dense: true,
+                                        // 2026-12-17 按课时预支付改善（勾选式）：每行加勾选框
+                                        trailing: Checkbox(
+                                          value: item['checked'] == true,
+                                          onChanged: (v) {
+                                            setState(() {
+                                              item['checked'] = v == true;
+                                            });
+                                          },
+                                        ),
                                         leading: CircleAvatar(
                                           radius: 14,
                                           backgroundColor: Colors.blue,
@@ -1106,14 +1268,35 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                                             ),
                                           ],
                                         ),
-                                        subtitle: Text(
-                                          '¥${(item['subjectPrice'] as double).toStringAsFixed(0)}  ${CommonMethod.getWeekday(item['schedualDate'])} ${item['schedualDate']}',
-                                          style: TextStyle(
-                                            color: isPast
-                                                ? Colors.red
-                                                : Colors.grey[600],
-                                            fontSize: 13,
-                                          ),
+                                        // 2026-12-17 按课时预支付改善（勾选式）：显示节数、实际金额、备注
+                                        subtitle: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '¥${(item['subjectPrice'] as double).toStringAsFixed(0)}  ${CommonMethod.getWeekday(item['schedualDate'])} ${item['schedualDate']}',
+                                              style: TextStyle(
+                                                color: isPast
+                                                    ? Colors.red
+                                                    : Colors.grey[600],
+                                                fontSize: 13,
+                                              ),
+                                            ),
+                                            Text(
+                                              '${_formatCount(item['lsnCount'] as double)} 节  ¥${_formatCount(item['actualFee'] as double)}',
+                                              style: TextStyle(
+                                                  color: Colors.grey[700],
+                                                  fontSize: 13),
+                                            ),
+                                            if ((item['memo'] as String)
+                                                .isNotEmpty)
+                                              Text(
+                                                '备注：${item['memo']}',
+                                                style: const TextStyle(
+                                                    color: Colors.deepOrange,
+                                                    fontSize: 13),
+                                              ),
+                                          ],
                                         ),
                                       );
                                     },
@@ -1131,12 +1314,39 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                                     child: Text(
                                       // 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：合计改为各节课单价相加（跨档案钢琴级别价格区间时单价不同）
                                       // '合计: ¥${(selectedSubject!.subjectPrice * lessonCount).toStringAsFixed(0)}  共 $lessonCount 节课',
-                                      '合计: ¥${schedulePreviewList.fold<double>(0, (sum, e) => sum + (e['subjectPrice'] as double)).toStringAsFixed(0)}  共 $lessonCount 节课',
+                                      // 2026-12-17 按课时预支付改善（勾选式）：改为统计勾选的行，并显示余额、剩余预支付课时
+                                      // '合计: ¥${schedulePreviewList.fold<double>(0, (sum, e) => sum + (e['subjectPrice'] as double)).toStringAsFixed(0)}  共 $lessonCount 节课',
+                                      '合计: ¥${_formatCount(_checkedFeeCents / 100)}  余额: ¥${_formatCount(_balanceCents / 100)}\n'
+                                      '共 ${_formatCount(_checkedCount)} 节课  剩余预支付课时: ${_formatCount(_remainCount)} 节',
                                       style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 15,
                                           color: Colors.blue),
                                       textAlign: TextAlign.right,
+                                    ),
+                                  ),
+                                  // 2026-12-17 按课时预支付改善（勾选式）：行数不够时追加下一节课（＋），删掉追加的行（－）
+                                  Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Row(
+                                      children: [
+                                        OutlinedButton(
+                                          // 「＋」：余额 > 0 时可用
+                                          onPressed: (_balanceCents > 0 &&
+                                                  !_isAddingRow)
+                                              ? _addNextRow
+                                              : null,
+                                          child: const Text('＋'),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        OutlinedButton(
+                                          // 「－」：有用「＋」追加的行时可用
+                                          onPressed: _hasAddedRow
+                                              ? _removeLastAddedRow
+                                              : null,
+                                          child: const Text('－'),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
@@ -1210,7 +1420,11 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                                 ),
                                 const SizedBox(width: 8.0),
                                 ElevatedButton(
-                                  onPressed: executeAdvcLsnPayPerLesson,
+                                  // onPressed: executeAdvcLsnPayPerLesson,
+                                  // 2026-12-17 按课时预支付改善（勾选式）：余额 = 0 并且 剩余预支付课时 = 0 时才可用
+                                  onPressed: _canExecute
+                                      ? executeAdvcLsnPayPerLesson
+                                      : null,
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.blue[800],
                                     shape: RoundedRectangleBorder(

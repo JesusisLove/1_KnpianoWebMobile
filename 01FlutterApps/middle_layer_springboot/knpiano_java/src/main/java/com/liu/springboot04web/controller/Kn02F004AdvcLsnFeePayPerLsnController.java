@@ -71,6 +71,18 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
         return kn02F004AdvcLsnFeePayPerLsnDao.getAdvcFeePayPerLsnSubjectsByStuId(stuId);
     }
 
+    // 2026-12-17 按课时预支付改善（勾选式） 新增：点击Web页面上的「＋」按钮时，用 AJAX 取得排课推算结果（JSON）。
+    // 前端传入「已出行数 + 1」作为 lessonCount，取返回结果的最后一行，就是明细最后一行之后的下一节课。
+    @GetMapping("/kn_advc_pay_per_lsn/rows")
+    @ResponseBody
+    public List<Kn02F004AdvcLsnFeePayPerLsnBean> getScheduleRows(@RequestParam("stuId") String stuId,
+            @RequestParam("yearMonth") String yearMonth,
+            @RequestParam("lessonCount") Integer lessonCount,
+            @RequestParam("subjectId") String subjectId,
+            @RequestParam("subjectSubId") String subjectSubId) {
+        return kn02F004Dao.getAdvcFeePayPerLsnInfo(stuId, yearMonth, lessonCount, subjectId, subjectSubId);
+    }
+
     // 点击Web页面上的【推算排课日期】按钮
     @GetMapping("/kn_advc_pay_per_lsn/search")
     public String search(@RequestParam Map<String, Object> queryParams,
@@ -158,6 +170,8 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
                 item.put("subjectSubId", b.getSubjectSubId());
                 item.put("subjectPrice", b.getSubjectPrice());
                 item.put("minutesPerLsn", b.getMinutesPerLsn());
+                // 2026-12-17 按课时预支付改善（勾选式）：把每节课的实际金额传给存储过程（模式B、C按实际金额写支付记录，零碎课不再按整节收费）
+                item.put("actualFee", b.getActualFee());
                 previewList.add(item);
             }
 

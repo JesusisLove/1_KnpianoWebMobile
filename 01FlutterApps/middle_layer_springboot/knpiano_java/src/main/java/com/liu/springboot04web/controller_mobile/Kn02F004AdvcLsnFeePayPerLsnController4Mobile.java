@@ -103,6 +103,8 @@ public class Kn02F004AdvcLsnFeePayPerLsnController4Mobile {
                 item.put("subjectSubId", b.getSubjectSubId());
                 item.put("subjectPrice", b.getSubjectPrice());
                 item.put("minutesPerLsn", b.getMinutesPerLsn());
+                // 2026-12-17 按课时预支付改善（勾选式）：把每节课的实际金额传给存储过程（模式B、C按实际金额写支付记录，零碎课不再按整节收费）
+                item.put("actualFee", b.getActualFee());
                 previewList.add(item);
             }
 

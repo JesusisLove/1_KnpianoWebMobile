@@ -22,7 +22,12 @@ BEGIN
     --   A = 无既存课程 → 全新创建
     --   B = 未签到既存课程 → 复用lesson
     --   C = 已签到未支付既存课程 → 复用lesson+fee
-    --   D = 已签到已支付 或 已有预支付记录 → 跳过（不计入N）
+    --   D = 已签到已支付 或 已有预支付记录 → 处理对象外（不计入N）
+    --
+    -- 2026-12-17 按课时预支付改善（勾选式）：
+    --   ① 从指定月的 1 号开始找课（原来从指定月第一个固定排课日开始，早于该日的课被漏掉）
+    --   ② 每行追加返回：课程实际时长 class_duration、节数 lsn_count、实际金额 actual_fee、备注 memo
+    --      节数 = 实际时长 ÷ 每节标准分钟（最大为 1）；实际金额 = 单价 × 节数（零碎课按实际时长折算）
     -- ============================================================
 
     DECLARE v_first_day DATE;
@@ -58,6 +63,12 @@ BEGIN
     DECLARE v_row_price DECIMAL(10,2);
     DECLARE v_row_minutes INT;
 
+    /* 2026-12-17 按课时预支付改善（勾选式）：每节课的实际时长、节数、实际金额、备注 */
+    DECLARE v_row_duration INT;
+    DECLARE v_row_lsn_count DECIMAL(10,4);
+    DECLARE v_row_actual_fee DECIMAL(10,2);
+    DECLARE v_row_memo VARCHAR(255);
+
     -- ============================
     -- 1. 获取固定排课信息
     -- ============================
@@ -75,7 +86,10 @@ BEGIN
                NULL AS lesson_type, NULL AS schedual_date,
                NULL AS subject_price, NULL AS minutes_per_lsn,
                NULL AS processing_mode, NULL AS existing_lesson_id,
-               NULL AS existing_fee_id, NULL AS sequence_no
+               NULL AS existing_fee_id, NULL AS sequence_no,
+               -- 2026-12-17 按课时预支付改善（勾选式）：追加的返回项目
+               NULL AS class_duration, NULL AS lsn_count,
+               NULL AS actual_fee, NULL AS memo
         WHERE 1 = 0;
         -- 直接退出，不做后续处理
     ELSE
@@ -142,7 +156,12 @@ BEGIN
             processing_mode VARCHAR(1),
             existing_lesson_id VARCHAR(50),
             existing_fee_id VARCHAR(50),
-            sequence_no INT
+            sequence_no INT,
+            -- 2026-12-17 按课时预支付改善（勾选式）：追加的返回项目
+            class_duration INT,
+            lsn_count DECIMAL(10,4),
+            actual_fee DECIMAL(10,2),
+            memo VARCHAR(255)
         );
 
         -- ============================
@@ -155,7 +174,7 @@ BEGIN
             DECLARE v_nfix_lesson_id VARCHAR(50);
             DECLARE v_nfix_date DATETIME;
 
-            -- 非固定课程游标：查询该学生该科目在第一个固定排课日之后的
+            -- 非固定课程游标：查询该学生该科目在指定月 1 号之后的（2026-12-17 按课时预支付改善（勾选式）：原来是第一个固定排课日之后）
             -- 非固定时间点的既存课程，按日期升序
             DECLARE cur_nfix CURSOR FOR
                 SELECT lesson_id, schedual_date
@@ -166,7 +185,10 @@ BEGIN
                   -- 原因：p_subjectSubId 是画面下拉框的子科目（档案里最高的级别）。要预支付的课落在
                   --       更早的档案钢琴级别价格区间时，既存课程的子科目和它不同，会找不到，被错判成模式 A，同一天多建一节课。
                   -- AND subject_sub_id = p_subjectSubId
-                  AND schedual_date >= v_next_fixed_date
+                  -- 2026-12-17 按课时预支付改善（勾选式）：找课起点改为指定月的 1 号。
+                  -- 原因：原来从指定月第一个固定排课日开始，指定月里早于该日的非固定课程会被漏掉。
+                  -- AND schedual_date >= v_next_fixed_date
+                  AND schedual_date >= v_first_day
                   AND del_flg = 0
                   AND NOT (
                       DAYOFWEEK(schedual_date) = v_target_weekday
@@ -249,7 +271,7 @@ BEGIN
                       AND del_flg = 0;
 
                     IF v_advc_count > 0 THEN
-                        -- 已有预支付记录 → 跳过（模式D）
+                        -- 已有预支付记录 → 处理对象外（模式D）
                         SET v_mode = 'D';
                     ELSE
                         -- 5.2.2 检查课费记录
@@ -281,7 +303,7 @@ BEGIN
                                 -- 有fee无pay → 模式C（已签到未支付）
                                 SET v_mode = 'C';
                             ELSE
-                                -- 有fee有pay → 模式D（已签到已支付 → 跳过）
+                                -- 有fee有pay → 模式D（已签到已支付 → 处理对象外）
                                 SET v_mode = 'D';
                             END IF;
                         END IF;
@@ -340,6 +362,10 @@ BEGIN
                         LIMIT 1;
                     END;
 
+                    /* 2026-12-17 按课时预支付改善（勾选式） 修正开始
+                       原因：原来每行只返回单价，零碎课也按整节计算（例：30 分钟的半节课被算成一整节的钱）。
+                             改为：取既存课程的实际时长和备注，算出节数和实际金额一起返回。
+                             模式 A 没有既存课程，按档案标准时长新建，节数 = 1，实际金额 = 单价。
                     INSERT INTO temp_preview_result VALUES (
                         p_stuId,
                         v_stu_name,
@@ -356,6 +382,44 @@ BEGIN
                         v_current_fee_id,     -- NULL if mode A or B
                         v_processed_count     -- sequence_no
                     );
+                    */
+                    SET v_row_duration = v_row_minutes;
+                    SET v_row_memo = NULL;
+                    IF v_current_lesson_id IS NOT NULL THEN
+                        -- 用单独的块包住，取不到数据时不触发外层游标的 NOT FOUND 处理
+                        BEGIN
+                            DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
+                            SELECT IFNULL(class_duration, v_row_minutes), memo
+                            INTO v_row_duration, v_row_memo
+                            FROM t_info_lesson
+                            WHERE lesson_id = v_current_lesson_id;
+                        END;
+                    END IF;
+                    -- 一节课最多算 1 节
+                    SET v_row_lsn_count = CAST(LEAST(v_row_duration, v_row_minutes) AS DECIMAL(10,4)) / v_row_minutes;
+                    SET v_row_actual_fee = ROUND(v_row_price * LEAST(v_row_duration, v_row_minutes) / v_row_minutes, 2);
+
+                    INSERT INTO temp_preview_result VALUES (
+                        p_stuId,
+                        v_stu_name,
+                        p_subjectId,
+                        v_subject_name,
+                        v_row_sub_id,
+                        v_row_sub_name,
+                        0,  -- lesson_type = 0 (按课时)
+                        v_current_date,
+                        v_row_price,
+                        v_row_minutes,
+                        v_mode,
+                        v_current_lesson_id,  -- NULL if mode A
+                        v_current_fee_id,     -- NULL if mode A or B
+                        v_processed_count,    -- sequence_no
+                        v_row_duration,       -- class_duration
+                        v_row_lsn_count,      -- lsn_count
+                        v_row_actual_fee,     -- actual_fee
+                        v_row_memo            -- memo
+                    );
+                    /* 2026-12-17 按课时预支付改善（勾选式） 修正结束 */
                     /* 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价 修正结束 */
                 END IF;
                 -- 模式D不插入结果表，不增加processed_count

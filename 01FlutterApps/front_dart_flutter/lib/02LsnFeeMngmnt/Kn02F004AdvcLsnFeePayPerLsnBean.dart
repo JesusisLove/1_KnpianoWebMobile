@@ -28,6 +28,10 @@ class Kn02F004AdvcLsnFeePayPerLsnBean {
   final String? existingLessonId;
   final String? existingFeeId;
   final int? sequenceNo;
+  // 2026-12-17 按课时预支付改善（勾选式）：Preview SP 返回的节数（实际时长÷标准分钟，最大为1）、实际金额（单价×节数）、课程备注
+  final double lsnCount;
+  final double actualFee;
+  final String? memo;
 
   Kn02F004AdvcLsnFeePayPerLsnBean(
       {required this.lessonId,
@@ -55,7 +59,10 @@ class Kn02F004AdvcLsnFeePayPerLsnBean {
       this.processingMode,
       this.existingLessonId,
       this.existingFeeId,
-      this.sequenceNo});
+      this.sequenceNo,
+      this.lsnCount = 0,
+      this.actualFee = 0,
+      this.memo});
 
   factory Kn02F004AdvcLsnFeePayPerLsnBean.fromJson(Map<String, dynamic> json) {
     String formattedSchedualDate = '';
@@ -96,6 +103,10 @@ class Kn02F004AdvcLsnFeePayPerLsnBean {
       existingLessonId: json['existingLessonId'] as String?,
       existingFeeId: json['existingFeeId'] as String?,
       sequenceNo: json['sequenceNo'] as int?,
+      // 2026-12-17 按课时预支付改善（勾选式）
+      lsnCount: json['lsnCount']?.toDouble() ?? 0.0,
+      actualFee: json['actualFee']?.toDouble() ?? 0.0,
+      memo: json['memo'] as String?,
     );
   }
 
@@ -124,5 +135,8 @@ class Kn02F004AdvcLsnFeePayPerLsnBean {
         'existingLessonId': existingLessonId,
         'existingFeeId': existingFeeId,
         'sequenceNo': sequenceNo,
+        'lsnCount': lsnCount,
+        'actualFee': actualFee,
+        'memo': memo,
       };
 }
