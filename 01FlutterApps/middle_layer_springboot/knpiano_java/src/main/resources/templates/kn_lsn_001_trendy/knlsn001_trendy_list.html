@@ -1270,11 +1270,11 @@
                 // 先全部恢复可用，再按 payStyle 禁用不适用的选项
                 document.querySelectorAll('input[name="addModalLessonTypeRadio"]').forEach(function (r) { r.disabled = false; });
                 if (sub.payStyle === 0) {
-                    // 课结算学生：禁用 月计划 和 月加课
+                    // 按课时支付的科目：禁用 月计划 和 月加课
                     document.getElementById('addModalLessonTypeR1').disabled = true;
                     document.getElementById('addModalLessonTypeR2').disabled = true;
                 } else {
-                    // 月付学生：禁用 课结算
+                    // 按月支付的科目：禁用 课结算
                     document.getElementById('addModalLessonTypeR0').disabled = true;
                 }
                 var radio = document.querySelector('input[name="addModalLessonTypeRadio"][value="' + lessonTypeVal + '"]');

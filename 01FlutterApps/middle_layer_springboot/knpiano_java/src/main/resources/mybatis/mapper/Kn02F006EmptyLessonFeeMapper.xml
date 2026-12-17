@@ -19,7 +19,7 @@
                 vLsn.lsn_month,
                 SUM(vLsn.lsn_count) AS monthly_count
             FROM v_info_lesson_fee_connect_lsn_and_extraToScheDataCorrect vLsn
-            WHERE vLsn.lesson_type = 1  -- 按月交费的学生
+            WHERE vLsn.lesson_type = 1  -- 按月支付的科目（月计划课）
               AND vLsn.lsn_month BETWEEN CONCAT(#{year}, '-01') AND CONCAT(#{year}, '-12')  -- 指定年度
               AND vLsn.lesson_id NOT LIKE 'kn-lsn-tmp-%'  -- 排除临时课程(统计年度43节课不能把虚课算进去，这是AI帮我考虑的，真棒👍)
             GROUP BY vLsn.stu_id, vLsn.stu_name, vLsn.subject_id, vLsn.subject_name, vLsn.lsn_month

@@ -143,17 +143,21 @@
                                 <div class="form-check">
                                     <input class="form-check-input" type="radio" name="lessonType" id="option0" value="0"
                                         th:checked="${selectedinfo != null and selectedinfo.lessonType == 0}">
-                                    <label class="form-check-label" for="option0">课结算（科目按课时结算的学生）</label>
+                                    <!-- 2026-12-17 交费方式是科目的属性，说明文字由「学生」改为「科目」 -->
+                                    <!-- <label class="form-check-label" for="option0">课结算（科目按课时结算的学生）</label> -->
+                                    <label class="form-check-label" for="option0">课结算（按课时支付的科目）</label>
                                 </div>
                                 <div class="form-check">
                                     <input class="form-check-input" type="radio" name="lessonType" id="option1" value="1"
                                         th:checked="${selectedinfo != null and selectedinfo.lessonType == 1}">
-                                    <label class="form-check-label" for="option1">月计划（科目按月交费学生）</label>
+                                    <!-- <label class="form-check-label" for="option1">月计划（科目按月交费的学生）</label> -->
+                                    <label class="form-check-label" for="option1">月计划（按月支付的科目）</label>
                                 </div>
                                 <div class="form-check">
                                     <input class="form-check-input" type="radio" name="lessonType" id="option2" value="2"
                                         th:checked="${selectedinfo != null and selectedinfo.lessonType == 2}">
-                                    <label class="form-check-label" for="option2">月加课（科目对按月交费学生）</label>
+                                    <!-- <label class="form-check-label" for="option2">月加课（科目对按月交费学生）</label> -->
+                                    <label class="form-check-label" for="option2">月加课（按月支付的科目）</label>
                                 </div>
                             </div>
                         </div>

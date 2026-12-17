@@ -119,7 +119,7 @@ class Constants {
 // 执行课费预支付处理
   static const String apiExecuteAdvcLsnPay = '/liu/mb_kn_advc_pay_lsn_execute';
 
-// 取得按课时交费学生的科目列表（科目下拉选择器用）
+// 取得学生的按课时支付科目列表（科目下拉选择器用）
   static const String apiAdvcLsnFeePayPerLsnSubjects = '/liu/mb_kn_advc_per_lsn_subjects';
 
 // 取得按课时预支付科目信息
