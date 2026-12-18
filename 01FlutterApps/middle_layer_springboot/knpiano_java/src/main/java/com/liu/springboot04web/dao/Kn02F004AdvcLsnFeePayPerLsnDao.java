@@ -31,10 +31,11 @@ public class Kn02F004AdvcLsnFeePayPerLsnDao {
         return kn02F004Mapper.getAdvcFeePayPerLsnSubjectsByStuId(stuId);
     }
 
+    // 2026-12-18 按课时预支付改善（勾选式）：追加参数 newCount（新课的节数，null = 自动推算）
     public List<Kn02F004AdvcLsnFeePayPerLsnBean> getAdvcFeePayPerLsnInfo(String stuId, String yearMonth,
                                                                           Integer lessonCount, String subjectId,
-                                                                          String subjectSubId) {
-        return kn02F004Mapper.getAdvcFeePayPerLsnInfo(stuId, yearMonth, lessonCount, subjectId, subjectSubId);
+                                                                          String subjectSubId, Integer newCount) {
+        return kn02F004Mapper.getAdvcFeePayPerLsnInfo(stuId, yearMonth, lessonCount, subjectId, subjectSubId, newCount);
     }
 
     public List<Kn02F004AdvcLsnFeePayPerLsnBean> getAdvcFeePaidPerLsnInfoByCondition(String stuId,

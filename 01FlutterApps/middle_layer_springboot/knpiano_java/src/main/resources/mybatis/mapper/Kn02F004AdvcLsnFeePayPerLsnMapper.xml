@@ -71,13 +71,15 @@
     </select>
 
     <!-- 获得该生按课时交费的科目信息和推算的排课日期（含处理模式A/B/C判定） -->
+    <!-- 2026-12-18 按课时预支付改善（勾选式）：追加参数 newCount（新课的节数，NULL = 自动推算） -->
     <select id="getAdvcFeePayPerLsnInfo" statementType="CALLABLE" resultType="com.liu.springboot04web.bean.Kn02F004AdvcLsnFeePayPerLsnBean">
         {call sp_get_advc_pay_per_lsn_subjects_and_schedual_info (
             #{stuId,         mode=IN, jdbcType=VARCHAR},
             #{yearMonth,     mode=IN, jdbcType=VARCHAR},
             #{lessonCount,   mode=IN, jdbcType=INTEGER},
             #{subjectId,     mode=IN, jdbcType=VARCHAR},
-            #{subjectSubId,  mode=IN, jdbcType=VARCHAR}
+            #{subjectSubId,  mode=IN, jdbcType=VARCHAR},
+            #{newCount,      mode=IN, jdbcType=INTEGER}
         )}
     </select>
 

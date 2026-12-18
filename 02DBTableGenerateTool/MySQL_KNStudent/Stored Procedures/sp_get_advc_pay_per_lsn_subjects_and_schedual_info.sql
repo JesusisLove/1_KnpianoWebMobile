@@ -7,13 +7,18 @@ CREATE DEFINER=`root`@`%` PROCEDURE `sp_get_advc_pay_per_lsn_subjects_and_schedu
     IN p_yearMonth VARCHAR(7),
     IN p_lessonCount INT,
     IN p_subjectId VARCHAR(32),
-    IN p_subjectSubId VARCHAR(32)
+    IN p_subjectSubId VARCHAR(32),
+    -- 2026-12-18 按课时预支付改善（勾选式）：新课（模式 A）的节数。NULL = 自动推算；画面的「＋」用它指定要排到第几节新课
+    IN p_newCount INT
 )
 BEGIN
     -- ============================================================
     -- 按课时预支付：推算排课日期（Preview）
     --
-    -- 双指针合并遍历：
+    -- 2026-12-18 按课时预支付改善（勾选式）：改为先列既存课程，再排未来的新课（见下面的修改记录）
+    --   1: 指定月 1 号以后的既存课程，按日期升序（没付清的全部返回，不受 N 限制）
+    --   2: 未来的新课（模式 A），排在最后一节课之后的固定排课日
+    -- （原来：双指针合并遍历）
     --   数据源1: 固定排课候选日期（每周+7天推算）
     --   数据源2: 既存非固定课程（CURSOR按日期升序）
     -- 按日期顺序合并处理，返回N条有效记录。
@@ -28,6 +33,11 @@ BEGIN
     --   ① 从指定月的 1 号开始找课（原来从指定月第一个固定排课日开始，早于该日的课被漏掉）
     --   ② 每行追加返回：课程实际时长 class_duration、节数 lsn_count、实际金额 actual_fee、备注 memo
     --      节数 = 实际时长 ÷ 每节标准分钟（最大为 1）；实际金额 = 单价 × 节数（零碎课按实际时长折算）
+    --
+    -- 2026-12-18 按课时预支付改善（勾选式）：「＋」的规则纠正
+    --   ① 没付清的既存课（模式 B、C）全部返回，不受预支付课时 N 的限制
+    --   ② 新课（模式 A）只排在最后一节课（含已付清的课，看调课后的日期）之后的固定排课日；一节课都没有时从指定月 1 号起找
+    --   ③ 追加参数 p_newCount（新课的节数）
     -- ============================================================
 
     DECLARE v_first_day DATE;
@@ -37,14 +47,20 @@ BEGIN
     DECLARE v_fixed_minute INT;
     DECLARE v_target_weekday INT;
     DECLARE v_processed_count INT DEFAULT 0;
-    DECLARE v_iteration INT DEFAULT 0;
-    DECLARE v_max_iteration INT DEFAULT 100;
+    -- 2026-12-18 按课时预支付改善（勾选式）：既存课程要全部返回，不再限制循环次数
+    -- DECLARE v_iteration INT DEFAULT 0;
+    -- DECLARE v_max_iteration INT DEFAULT 100;
+    DECLARE v_last_date DATETIME;                          -- 最后一节课的日期（推算新课的基准）
+    DECLARE v_new_total INT DEFAULT p_newCount;            -- 要排的新课节数
+    DECLARE v_new_count INT DEFAULT 0;                     -- 已排的新课节数
+    DECLARE v_auto_lsn_count DECIMAL(10,4) DEFAULT 0;      -- 画面会自动勾选的既存课节数
+    DECLARE v_auto_stopped INT DEFAULT 0;                  -- 1 = 有既存课因为超出 N 没勾
 
     -- 每次迭代用到的变量
     DECLARE v_current_date DATETIME;
     DECLARE v_current_lesson_id VARCHAR(50);
     DECLARE v_current_fee_id VARCHAR(50);
-    DECLARE v_exist_count INT;
+    -- DECLARE v_exist_count INT;  -- 2026-12-18 按课时预支付改善（勾选式）：不再使用
     DECLARE v_fee_count INT;
     DECLARE v_pay_count INT;
     DECLARE v_advc_count INT;
@@ -112,7 +128,7 @@ BEGIN
         LIMIT 1;
 
         -- ============================
-        -- 3. 计算对象月第一个固定排课日
+        -- 3. 指定月 1 号和固定排课日的星期（2026-12-18 按课时预支付改善（勾选式）：原来在这里计算对象月第一个固定排课日）
         -- ============================
         SET v_first_day = DATE(CONCAT(p_yearMonth, '-01'));
 
@@ -127,16 +143,17 @@ BEGIN
             WHEN 'Sat' THEN 7
         END;
 
-        -- 计算对象月的第一个固定排课日期
-        IF DAYOFWEEK(v_first_day) <= v_target_weekday THEN
-            SET v_next_fixed_date = DATE_ADD(v_first_day, INTERVAL (v_target_weekday - DAYOFWEEK(v_first_day)) DAY);
-        ELSE
-            SET v_next_fixed_date = DATE_ADD(v_first_day, INTERVAL (7 - DAYOFWEEK(v_first_day) + v_target_weekday) DAY);
-        END IF;
+        -- 2026-12-18 按课时预支付改善（勾选式）：新课改为排在最后一节课之后，日期在 5.1 推算
+        -- -- 计算对象月的第一个固定排课日期
+        -- IF DAYOFWEEK(v_first_day) <= v_target_weekday THEN
+            -- SET v_next_fixed_date = DATE_ADD(v_first_day, INTERVAL (v_target_weekday - DAYOFWEEK(v_first_day)) DAY);
+        -- ELSE
+            -- SET v_next_fixed_date = DATE_ADD(v_first_day, INTERVAL (7 - DAYOFWEEK(v_first_day) + v_target_weekday) DAY);
+        -- END IF;
 
-        -- 加上时间部分（时:分）
-        SET v_next_fixed_date = CAST(CONCAT(DATE(v_next_fixed_date), ' ',
-            LPAD(v_fixed_hour, 2, '0'), ':', LPAD(v_fixed_minute, 2, '0'), ':00') AS DATETIME);
+        -- -- 加上时间部分（时:分）
+        -- SET v_next_fixed_date = CAST(CONCAT(DATE(v_next_fixed_date), ' ',
+            -- LPAD(v_fixed_hour, 2, '0'), ':', LPAD(v_fixed_minute, 2, '0'), ':00') AS DATETIME);
 
         -- ============================
         -- 4. 创建结果临时表
@@ -165,7 +182,7 @@ BEGIN
         );
 
         -- ============================
-        -- 5. 双指针合并遍历循环
+        -- 5. 遍历循环：先既存课程，后未来的新课
         --    使用嵌套BEGIN...END块隔离CURSOR和CONTINUE HANDLER的作用域，
         --    防止影响外层的SELECT INTO语句。
         -- ============================
@@ -174,7 +191,8 @@ BEGIN
             DECLARE v_nfix_lesson_id VARCHAR(50);
             DECLARE v_nfix_date DATETIME;
 
-            -- 非固定课程游标：查询该学生该科目在指定月 1 号之后的（2026-12-17 按课时预支付改善（勾选式）：原来是第一个固定排课日之后）
+            -- 2026-12-18 按课时预支付改善（勾选式）：改为取全部既存课程（含固定时间点的课）
+            -- （原来）非固定课程游标：查询该学生该科目在指定月 1 号之后的（2026-12-17 按课时预支付改善（勾选式）：原来是第一个固定排课日之后）
             -- 非固定时间点的既存课程，按日期升序
             DECLARE cur_nfix CURSOR FOR
                 SELECT lesson_id, schedual_date
@@ -190,21 +208,22 @@ BEGIN
                   -- AND schedual_date >= v_next_fixed_date
                   AND schedual_date >= v_first_day
                   AND del_flg = 0
-                  AND NOT (
-                      DAYOFWEEK(schedual_date) = v_target_weekday
-                      AND HOUR(schedual_date) = v_fixed_hour
-                      AND MINUTE(schedual_date) = v_fixed_minute
-                  )
+                  -- AND NOT (
+                      -- DAYOFWEEK(schedual_date) = v_target_weekday
+                      -- AND HOUR(schedual_date) = v_fixed_hour
+                      -- AND MINUTE(schedual_date) = v_fixed_minute
+                  -- )
                 ORDER BY schedual_date;
 
             DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_nfix_done = 1;
 
-            -- 打开游标，取出第一条非固定课程
+            -- 打开游标，取出第一条既存课程
             OPEN cur_nfix;
             FETCH cur_nfix INTO v_nfix_lesson_id, v_nfix_date;
 
-            -- 主循环：双指针合并遍历
-            WHILE v_processed_count < p_lessonCount AND v_iteration < v_max_iteration DO
+            -- 主循环
+            -- WHILE v_processed_count < p_lessonCount AND v_iteration < v_max_iteration DO
+            main_loop: LOOP
 
                 -- 初始化每次迭代的变量
                 SET v_current_lesson_id = NULL;
@@ -213,47 +232,110 @@ BEGIN
                 SET v_mode = NULL;
 
                 -- ============================================
-                -- 5.1 双指针选择下一个要处理的日期
+                -- 5.1 选择下一个要处理的日期
                 -- ============================================
-                IF v_nfix_done = 0 AND v_nfix_date < v_next_fixed_date THEN
-                    -- ─── 非固定课程日期更早 → 先处理非固定课程 ───
+                /* 2026-12-18 按课时预支付改善（勾选式）「＋」的规则纠正 修正开始
+                   原因：原来把固定排课日候选和既存课程按日期合并，取满 N 条为止。这样会
+                         ① 超出 N 的没付清的既存课不显示；
+                         ② 在两节课中间空着的固定排课日（日期可能已经过去）补建新课；
+                         ③ 「＋」追加时取到的是既存课，而不是未来的新课。
+                         改为：先取完全部既存课程，再把新课（模式 A）排在最后一节课之后。
+                   原来的代码（已停用）： */
+                -- IF v_nfix_done = 0 AND v_nfix_date < v_next_fixed_date THEN
+                    -- -- ─── 非固定课程日期更早 → 先处理非固定课程 ───
+                    -- SET v_current_date = v_nfix_date;
+                    -- SET v_current_lesson_id = v_nfix_lesson_id;
+
+                    -- -- 预取下一条非固定课程（为下次循环做准备）
+                    -- FETCH cur_nfix INTO v_nfix_lesson_id, v_nfix_date;
+
+                -- ELSE
+                    -- -- ─── 固定候选日期更早（或非固定已耗尽）→ 处理固定日期 ───
+                    -- SET v_current_date = v_next_fixed_date;
+
+                    -- -- 检查该固定日期是否有既存课程
+                    -- SELECT COUNT(*) INTO v_exist_count
+                    -- FROM t_info_lesson
+                    -- WHERE stu_id = p_stuId
+                      -- AND subject_id = p_subjectId
+                      -- -- 2026-11-17 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：去掉子科目条件（原因见上面的游标 cur_nfix）
+                      -- -- AND subject_sub_id = p_subjectSubId
+                      -- AND schedual_date = v_next_fixed_date
+                      -- AND del_flg = 0;
+
+                    -- IF v_exist_count > 0 THEN
+                        -- -- 固定日期有既存课程 → 获取lesson_id
+                        -- SELECT lesson_id INTO v_current_lesson_id
+                        -- FROM t_info_lesson
+                        -- WHERE stu_id = p_stuId
+                          -- AND subject_id = p_subjectId
+                          -- -- 2026-11-17 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：去掉子科目条件（原因见上面的游标 cur_nfix）
+                          -- -- AND subject_sub_id = p_subjectSubId
+                          -- AND schedual_date = v_next_fixed_date
+                          -- AND del_flg = 0
+                        -- LIMIT 1;
+                    -- END IF;
+                    -- -- 如果v_exist_count = 0，则v_current_lesson_id仍为NULL → 模式A
+
+                    -- -- 固定日期指针前进+7天
+                    -- SET v_next_fixed_date = DATE_ADD(v_next_fixed_date, INTERVAL 7 DAY);
+                -- END IF;
+                IF v_nfix_done = 0 THEN
+                    -- ─── 还有既存课程 → 按日期顺序处理 ───
                     SET v_current_date = v_nfix_date;
                     SET v_current_lesson_id = v_nfix_lesson_id;
 
-                    -- 预取下一条非固定课程（为下次循环做准备）
+                    -- 预取下一条既存课程（为下次循环做准备）
                     FETCH cur_nfix INTO v_nfix_lesson_id, v_nfix_date;
 
                 ELSE
-                    -- ─── 固定候选日期更早（或非固定已耗尽）→ 处理固定日期 ───
-                    SET v_current_date = v_next_fixed_date;
+                    -- ─── 既存课程处理完了 → 排未来的新课（模式 A） ───
 
-                    -- 检查该固定日期是否有既存课程
-                    SELECT COUNT(*) INTO v_exist_count
-                    FROM t_info_lesson
-                    WHERE stu_id = p_stuId
-                      AND subject_id = p_subjectId
-                      -- 2026-11-17 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：去掉子科目条件（原因见上面的游标 cur_nfix）
-                      -- AND subject_sub_id = p_subjectSubId
-                      AND schedual_date = v_next_fixed_date
-                      AND del_flg = 0;
+                    -- 新课的节数：p_newCount 有值时按它；没有时自动推算 =（N − 自动勾选的既存课节数）的整数部分。
+                    -- 有既存课因为超出 N 没勾时，不排新课（先付清既存的课，再付未来的课）
+                    IF v_new_total IS NULL THEN
+                        SET v_new_total = IF(v_auto_stopped = 1, 0, FLOOR(p_lessonCount - v_auto_lsn_count + 0.01));
+                    END IF;
 
-                    IF v_exist_count > 0 THEN
-                        -- 固定日期有既存课程 → 获取lesson_id
-                        SELECT lesson_id INTO v_current_lesson_id
+                    IF v_new_count >= v_new_total THEN
+                        LEAVE main_loop;
+                    END IF;
+
+                    IF v_next_fixed_date IS NULL THEN
+                        -- 最后的日期：指定月 1 号以后这个科目的最后一节课（已付清的课也算；有调课日期时用调课日期）
+                        SELECT MAX(COALESCE(lsn_adjusted_date, schedual_date)) INTO v_last_date
                         FROM t_info_lesson
                         WHERE stu_id = p_stuId
                           AND subject_id = p_subjectId
-                          -- 2026-11-17 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：去掉子科目条件（原因见上面的游标 cur_nfix）
-                          -- AND subject_sub_id = p_subjectSubId
-                          AND schedual_date = v_next_fixed_date
-                          AND del_flg = 0
-                        LIMIT 1;
-                    END IF;
-                    -- 如果v_exist_count = 0，则v_current_lesson_id仍为NULL → 模式A
+                          AND COALESCE(lsn_adjusted_date, schedual_date) >= v_first_day
+                          AND del_flg = 0;
 
-                    -- 固定日期指针前进+7天
+                        -- 从最后的日期的第二天起找；一节课都没有时，从指定月 1 号起找（不看系统当前日期）
+                        SET v_next_fixed_date = IF(v_last_date IS NULL, v_first_day, DATE_ADD(DATE(v_last_date), INTERVAL 1 DAY));
+                        -- 往后找最近的固定排课日（星期几），再加上时、分
+                        SET v_next_fixed_date = DATE_ADD(v_next_fixed_date,
+                            INTERVAL MOD(v_target_weekday - DAYOFWEEK(v_next_fixed_date) + 7, 7) DAY);
+                        SET v_next_fixed_date = CAST(CONCAT(DATE(v_next_fixed_date), ' ',
+                            LPAD(v_fixed_hour, 2, '0'), ':', LPAD(v_fixed_minute, 2, '0'), ':00') AS DATETIME);
+                    END IF;
+
+                    -- 课程表里这一天已经有这个科目的课时（原排课日期或调课日期是这一天），再往后找下一个固定排课日
+                    WHILE EXISTS (
+                        SELECT 1 FROM t_info_lesson
+                        WHERE stu_id = p_stuId
+                          AND subject_id = p_subjectId
+                          AND (DATE(schedual_date) = DATE(v_next_fixed_date)
+                               OR DATE(lsn_adjusted_date) = DATE(v_next_fixed_date))
+                          AND del_flg = 0
+                    ) DO
+                        SET v_next_fixed_date = DATE_ADD(v_next_fixed_date, INTERVAL 7 DAY);
+                    END WHILE;
+
+                    SET v_current_date = v_next_fixed_date;
+                    SET v_new_count = v_new_count + 1;
                     SET v_next_fixed_date = DATE_ADD(v_next_fixed_date, INTERVAL 7 DAY);
                 END IF;
+                /* 2026-12-18 按课时预支付改善（勾选式）「＋」的规则纠正 修正结束 */
 
                 -- ============================================
                 -- 5.2 判定处理模式（A/B/C/D）
@@ -420,13 +502,23 @@ BEGIN
                         v_row_memo            -- memo
                     );
                     /* 2026-12-17 按课时预支付改善（勾选式） 修正结束 */
+
+                    -- 2026-12-18 按课时预支付改善（勾选式）：按画面的自动勾选规则累计既存课的节数（有备注的课不勾；超过 N 的课及其后的课不勾）
+                    IF v_mode IN ('B', 'C') AND CHAR_LENGTH(IFNULL(v_row_memo, '')) = 0 AND v_auto_stopped = 0 THEN
+                        IF v_auto_lsn_count + v_row_lsn_count <= p_lessonCount + 0.01 THEN
+                            SET v_auto_lsn_count = v_auto_lsn_count + v_row_lsn_count;
+                        ELSE
+                            SET v_auto_stopped = 1;
+                        END IF;
+                    END IF;
                     /* 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价 修正结束 */
                 END IF;
                 -- 模式D不插入结果表，不增加processed_count
 
-                SET v_iteration = v_iteration + 1;
+                -- SET v_iteration = v_iteration + 1;
 
-            END WHILE;
+            -- END WHILE;
+            END LOOP main_loop;
 
             CLOSE cur_nfix;
         END;
@@ -448,4 +540,4 @@ END //
 DELIMITER ;
 
 -- 调用存储过程的示例
--- CALL sp_get_advc_pay_per_lsn_subjects_and_schedual_info('kn-stu-82', '2026-02', 7, 'kn-sub-6', 'kn-sub-6-1');
+-- CALL sp_get_advc_pay_per_lsn_subjects_and_schedual_info('kn-stu-82', '2026-02', 7, 'kn-sub-6', 'kn-sub-6-1', NULL);

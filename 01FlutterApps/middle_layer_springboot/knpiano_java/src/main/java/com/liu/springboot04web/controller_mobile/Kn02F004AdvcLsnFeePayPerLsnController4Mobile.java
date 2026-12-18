@@ -48,15 +48,17 @@ public class Kn02F004AdvcLsnFeePayPerLsnController4Mobile {
     }
 
     // 点击手机前端画面"推算排课日期"按钮（返回N条记录，含处理模式A/B/C判定）
+    // 2026-12-18 按课时预支付改善（勾选式）：「＋」取下一节未来的新课时，传入 newCount = 明细里新课的行数 + 1，取返回结果的最后一行；推算排课日期时不传
     @GetMapping("/mb_kn_advc_pay_per_lsn/{stuId}/{yearMonth}")
     public ResponseEntity<List<Kn02F004AdvcLsnFeePayPerLsnBean>> getInfoStuLsnList(
             @PathVariable("stuId") String stuId,
             @PathVariable("yearMonth") String yearMonth,
             @RequestParam("lessonCount") Integer lessonCount,
             @RequestParam("subjectId") String subjectId,
-            @RequestParam("subjectSubId") String subjectSubId) {
+            @RequestParam("subjectSubId") String subjectSubId,
+            @RequestParam(value = "newCount", required = false) Integer newCount) {
         List<Kn02F004AdvcLsnFeePayPerLsnBean> list = kn02F004Dao.getAdvcFeePayPerLsnInfo(
-                stuId, yearMonth, lessonCount, subjectId, subjectSubId);
+                stuId, yearMonth, lessonCount, subjectId, subjectSubId, newCount);
         return ResponseEntity.ok(list);
     }
 

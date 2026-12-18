@@ -72,15 +72,18 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
     }
 
     // 2026-12-17 按课时预支付改善（勾选式） 新增：点击Web页面上的「＋」按钮时，用 AJAX 取得排课推算结果（JSON）。
-    // 前端传入「已出行数 + 1」作为 lessonCount，取返回结果的最后一行，就是明细最后一行之后的下一节课。
+    // // 前端传入「已出行数 + 1」作为 lessonCount，取返回结果的最后一行，就是明细最后一行之后的下一节课。
+    // 2026-12-18 按课时预支付改善（勾选式）「＋」的规则纠正：前端传入「明细里新课的行数 + 1」作为 newCount，返回结果的最后一行就是下一节未来的新课。
+    // 原因：原来的方法会取到已签未付等既存的课，而「＋」只能追加未来的新课。
     @GetMapping("/kn_advc_pay_per_lsn/rows")
     @ResponseBody
     public List<Kn02F004AdvcLsnFeePayPerLsnBean> getScheduleRows(@RequestParam("stuId") String stuId,
             @RequestParam("yearMonth") String yearMonth,
             @RequestParam("lessonCount") Integer lessonCount,
             @RequestParam("subjectId") String subjectId,
-            @RequestParam("subjectSubId") String subjectSubId) {
-        return kn02F004Dao.getAdvcFeePayPerLsnInfo(stuId, yearMonth, lessonCount, subjectId, subjectSubId);
+            @RequestParam("subjectSubId") String subjectSubId,
+            @RequestParam("newCount") Integer newCount) {
+        return kn02F004Dao.getAdvcFeePayPerLsnInfo(stuId, yearMonth, lessonCount, subjectId, subjectSubId, newCount);
     }
 
     // 点击Web页面上的【推算排课日期】按钮
@@ -101,7 +104,7 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
             // 调用SP取得该生指定科目的N条排课日期推算结果（含处理模式A/B/C判定）
             if (subjectId != null && !subjectId.isEmpty() && subjectSubId != null && !subjectSubId.isEmpty()) {
                 List<Kn02F004AdvcLsnFeePayPerLsnBean> scheduleList = kn02F004Dao.getAdvcFeePayPerLsnInfo(
-                        stuId, yearMonth, lessonCount, subjectId, subjectSubId);
+                        stuId, yearMonth, lessonCount, subjectId, subjectSubId, null);
 
                 if (scheduleList != null && !scheduleList.isEmpty()) {
                     model.addAttribute("infoList", scheduleList);

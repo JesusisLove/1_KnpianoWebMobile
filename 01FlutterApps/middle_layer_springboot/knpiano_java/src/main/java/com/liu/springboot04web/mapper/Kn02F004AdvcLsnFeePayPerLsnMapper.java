@@ -17,7 +17,8 @@ public interface Kn02F004AdvcLsnFeePayPerLsnMapper {
                                                                           @Param("yearMonth") String yearMonth,
                                                                           @Param("lessonCount") Integer lessonCount,
                                                                           @Param("subjectId") String subjectId,
-                                                                          @Param("subjectSubId") String subjectSubId);
+                                                                          @Param("subjectSubId") String subjectSubId,
+                                                                          @Param("newCount") Integer newCount);
 
     public List<Kn02F004AdvcLsnFeePayPerLsnBean> getAdvcFeePaidPerLsnInfoByCondition(@Param("stuId") String stuId,
                                                                                       @Param("year") String year,

@@ -431,7 +431,11 @@
                                     <dd>⑦处理模式分为A、B、C、D四种：A是新建预支付（绿色），B是既存未签到（橙色），C是已签未支付（紫色），D是已支付或已预支付（处理对象外，不显示在预览列表中）。</dd>
                                     <dd>⑧历史记录中「使用中」表示待消化，「使用完」表示已签到确认。</dd>
                                     <dd>⑨明细里打勾的课是本次支付的对象，没打勾的课不处理。零碎课按实际时长计算节数和金额。有备注的课默认不勾，请看了备注自己判断。</dd>
-                                    <dd>⑩余额和剩余预支付课时都为 0 时，「课费预支付」按钮才可用。行数不够时点「＋」追加下一节课，多加了点「－」删掉。</dd>
+                                    <!-- 2026-12-18 按课时预支付改善（勾选式）：「＋」的规则纠正 -->
+                                    <!-- <dd>⑩余额和剩余预支付课时都为 0 时，「课费预支付」按钮才可用。行数不够时点「＋」追加下一节课，多加了点「－」删掉。</dd> -->
+                                    <dd>⑩余额和剩余预支付课时都为 0 时，「课费预支付」按钮才可用。点它之前，画面上的操作都只是试算，不写数据库。</dd>
+                                    <dd>⑪没付清的既存课全部列出，超出预支付课时的课不勾。既存课不够预支付课时的，自动列出未来的新课，新课排在最后一节课之后的固定排课日。</dd>
+                                    <dd>⑫「＋」追加一节未来的新课，「－」删掉追加的课。余额大于 0、余额是新课单价的整数倍、并且没有超出预支付课时而没勾的既存课时，「＋」才可用。</dd>
                                 </dl>
                             </div>
                         </div>
@@ -638,6 +642,7 @@
         var rowsApiUrl = /*[[@{/kn_advc_pay_per_lsn/rows}]]*/ '/kn_advc_pay_per_lsn/rows';
         var searchedYear = /*[[${advcPayMap != null ? advcPayMap['selectedyear'] : null}]]*/ null;
         var searchedMonth = /*[[${advcPayMap != null ? advcPayMap['selectedmonth'] : null}]]*/ null;
+        var searchedLessonCount = /*[[${advcPayMap != null ? advcPayMap['lessonCount'] : null}]]*/ null;
         var searchedSubjectSubId = /*[[${advcPayMap != null ? advcPayMap['subjectSubId'] : null}]]*/ null;
 
         document.addEventListener('DOMContentLoaded', function () {
@@ -665,6 +670,10 @@
         });
 
         /* 2026-12-17 按课时预支付改善（勾选式） 新增开始 */
+        // 2026-12-18 按课时预支付改善（勾选式）「＋」的规则纠正：事先取好的下一节未来新课（「＋」的可用判断要用它当天的单价），没取到时是 null
+        var nextNewRow = null;
+        var nextNewRowRequestNo = 0;
+
         // 节数的显示（整数显示整数，零碎课最多显示 2 位小数）
         function formatCount(n) {
             return (Math.round(n * 100) / 100).toString();
@@ -692,17 +701,32 @@
             rows.forEach(function (row) {
                 fillRowCells(row);
                 var check = row.querySelector('.row-check');
-                check.addEventListener('change', updateTotals);
+                // check.addEventListener('change', updateTotals);
+                // 2026-12-18 按课时预支付改善（勾选式）：勾选变化时，先处理「超出节数没勾的既存课」的标记
+                check.addEventListener('change', onRowCheckChanged);
                 if (row.dataset.memo) { check.checked = false; return; }
                 var cnt = parseFloat(row.dataset.lsnCount) || 0;
-                if (!stopped && cum + cnt <= target + 0.0001) {
+                // if (!stopped && cum + cnt <= target + 0.0001) {
+                // 2026-12-18 按课时预支付改善（勾选式）：误差范围和「= 0」的判断、存储过程统一为 0.01
+                if (!stopped && cum + cnt <= target + 0.01) {
                     check.checked = true;
                     cum += cnt;
                 } else {
                     check.checked = false;
                     stopped = true;
+                    // 2026-12-18 按课时预支付改善（勾选式）：做上标记「超出节数没勾的既存课」，有这样的行时「＋」不可用
+                    row.dataset.over = '1';
                 }
             });
+            updateTotals();
+            loadNextNewRow();
+        }
+
+        // 2026-12-18 按课时预支付改善（勾选式） 新增：老师勾过的行去掉「超出节数没勾的既存课」标记（之后再取消勾，算老师自己的调整）
+        function onRowCheckChanged() {
+            if (this.checked) {
+                delete this.closest('tr').dataset.over;
+            }
             updateTotals();
         }
 
@@ -731,7 +755,13 @@
 
             var addedRows = rows.filter(function (r) { return r.dataset.added === '1'; });
             // 「＋」：余额 > 0 时可用
-            document.getElementById('addRowButton').disabled = !(balanceCents > 0);
+            // document.getElementById('addRowButton').disabled = !(balanceCents > 0);
+            // 2026-12-18 按课时预支付改善（勾选式）「＋」的规则纠正：以下三条都满足时可用
+            //   ① 余额 > 0  ② 余额是课程单价（要追加的那节新课当天的单价）的整数倍  ③ 没有「超出节数没勾的既存课」
+            var nextPriceCents = nextNewRow ? Math.round(nextNewRow.subjectPrice * 100) : 0;
+            var hasOverRow = rows.some(function (r) { return r.dataset.over === '1'; });
+            document.getElementById('addRowButton').disabled =
+                !(balanceCents > 0 && nextPriceCents > 0 && balanceCents % nextPriceCents === 0 && !hasOverRow);
             // 「－」：有用「＋」追加的行时可用
             document.getElementById('removeRowButton').disabled = addedRows.length === 0;
             // 「课费预支付」：余额 = 0 并且 剩余预支付课时 = 0 时可用
@@ -739,29 +769,40 @@
         }
 
         // 「＋」：取明细最后一行之后的下一节课，追加到明细最后（自动打勾）
+        // 2026-12-18 按课时预支付改善（勾选式）「＋」的规则纠正：只追加未来的新课（模式 A）。
+        // 原因：原来把「已出行数 + 1」当作预支付课时重新推算，取到的可能是已签未付等既存的课。
         function addNextRow() {
-            var rows = getScheduleRows();
+            if (!nextNewRow) { return; }
+            appendRow(nextNewRow, getScheduleRows().length + 1);
+            loadNextNewRow();
+        }
+
+        // 2026-12-18 按课时预支付改善（勾选式） 新增：取下一节未来的新课（明细里新课的行数 + 1），记到 nextNewRow
+        function loadNextNewRow() {
+            var newCount = getScheduleRows().filter(function (r) { return r.dataset.processingMode === 'A'; }).length + 1;
+            var requestNo = ++nextNewRowRequestNo;
             var stuId = document.getElementById('studentSelect').value;
             var subjectId = document.getElementById('subjectSelect').value;
             var url = rowsApiUrl
                 + '?stuId=' + encodeURIComponent(stuId)
                 + '&yearMonth=' + encodeURIComponent(searchedYear + '-' + searchedMonth)
-                + '&lessonCount=' + (rows.length + 1)
+                + '&lessonCount=' + encodeURIComponent(searchedLessonCount)
+                + '&newCount=' + newCount
                 + '&subjectId=' + encodeURIComponent(subjectId)
                 + '&subjectSubId=' + encodeURIComponent(searchedSubjectSubId);
-            document.getElementById('addRowButton').disabled = true;
+            nextNewRow = null;
+            updateTotals();
             fetch(url)
                 .then(function (response) { return response.json(); })
                 .then(function (data) {
-                    if (!data || data.length <= rows.length) {
-                        KnDialog.alert('推算不出下一节课。', '输入提示');
-                        updateTotals();
-                        return;
-                    }
-                    appendRow(data[data.length - 1], rows.length + 1);
+                    // 连续点「＋」「－」时，只采用最后一次的结果
+                    if (requestNo !== nextNewRowRequestNo) { return; }
+                    var newRows = data.filter(function (d) { return d.processingMode === 'A'; });
+                    nextNewRow = newRows.length === newCount ? newRows[newCount - 1] : null;
                     updateTotals();
                 })
                 .catch(function (error) {
+                    if (requestNo !== nextNewRowRequestNo) { return; }
                     console.error('取得下一节课失败:', error);
                     KnDialog.error('取得下一节课失败：' + error.message);
                     updateTotals();
@@ -808,7 +849,7 @@
             });
             tbody.appendChild(tr);
             fillRowCells(tr);
-            tr.querySelector('.row-check').addEventListener('change', updateTotals);
+            tr.querySelector('.row-check').addEventListener('change', onRowCheckChanged);
         }
 
         // 「－」：删掉最后一行用「＋」追加的课
@@ -817,7 +858,9 @@
             if (addedRows.length > 0) {
                 addedRows[addedRows.length - 1].remove();
             }
-            updateTotals();
+            // updateTotals();
+            // 2026-12-18 按课时预支付改善（勾选式）：删掉一行后，下一节新课要重新取
+            loadNextNewRow();
         }
 
         if (document.getElementById('addRowButton')) {

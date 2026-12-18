@@ -70,7 +70,11 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
   List<int> months = List.generate(12, (index) => index + 1);
   // 2026-12-17 按课时预支付改善（勾选式）：推算排课日期时的检索年月（「＋」取下一节课时用）
   String _searchedYearMonth = '';
-  bool _isAddingRow = false;
+  // bool _isAddingRow = false;
+  // 2026-12-18 按课时预支付改善（勾选式）「＋」的规则纠正：检索时的预支付课时，和事先取好的下一节未来新课（「＋」的可用判断要用它当天的单价）
+  int _searchedLessonCount = 0;
+  Kn02F004AdvcLsnFeePayPerLsnBean? _nextNewBean;
+  int _nextNewRequestNo = 0;
   static const double controlHeight = 40.0;
 
   @override
@@ -147,6 +151,7 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
         '$selectedYear-${selectedMonth.toString().padLeft(2, '0')}';
     // 2026-12-17 按课时预支付改善（勾选式）：记下检索年月，「＋」取下一节课时用同一个条件
     _searchedYearMonth = yearMonth;
+    _searchedLessonCount = lessonCount;
     final String apiUrl =
         '${KnConfig.apiBaseUrl}${Constants.apiAdvcLsnFeePayPerLsnInfo}/${widget.stuId}/$yearMonth'
         '?lessonCount=$lessonCount'
@@ -201,6 +206,10 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
           schedulePreviewList = [];
         }
       });
+      // 2026-12-18 按课时预支付改善（勾选式）：事先取好下一节未来的新课
+      if (schedulePreviewList.isNotEmpty) {
+        await _loadNextNewBean();
+      }
     } else {
       throw Exception('Failed to load schedule info');
     }
@@ -227,6 +236,7 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
       'memo': bean.memo ?? '', // 课程备注
       'checked': false, // 是否本次支付对象
       'added': false, // 是否用「＋」追加的行
+      'over': false, // 2026-12-18 按课时预支付改善（勾选式）：是否「超出节数没勾的既存课」
     };
   }
 
@@ -241,12 +251,16 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
         continue;
       }
       double cnt = item['lsnCount'] as double;
-      if (!stopped && cum + cnt <= lessonCount + 0.0001) {
+      // if (!stopped && cum + cnt <= lessonCount + 0.0001) {
+      // 2026-12-18 按课时预支付改善（勾选式）：误差范围和「= 0」的判断、存储过程统一为 0.01
+      if (!stopped && cum + cnt <= lessonCount + 0.01) {
         item['checked'] = true;
         cum += cnt;
       } else {
         item['checked'] = false;
         stopped = true;
+        // 2026-12-18 按课时预支付改善（勾选式）：做上标记「超出节数没勾的既存课」，有这样的行时「＋」不可用
+        item['over'] = true;
       }
     }
   }
@@ -283,15 +297,45 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
   bool get _canExecute =>
       schedulePreviewList.isNotEmpty && _balanceCents == 0 && _remainCount == 0;
 
+  // 2026-12-18 按课时预支付改善（勾选式）「＋」的规则纠正：以下三条都满足时「＋」可用
+  //   ① 余额 > 0  ② 余额是课程单价（要追加的那节新课当天的单价）的整数倍  ③ 没有「超出节数没勾的既存课」
+  bool get _canAddRow {
+    final int nextPriceCents = ((_nextNewBean?.subjectPrice ?? 0) * 100).round();
+    return _balanceCents > 0 &&
+        nextPriceCents > 0 &&
+        _balanceCents % nextPriceCents == 0 &&
+        !schedulePreviewList.any((e) => e['over'] == true);
+  }
+
   // 「＋」：取明细最后一行之后的下一节课，追加到明细最后（自动打勾）
+  // 2026-12-18 按课时预支付改善（勾选式）「＋」的规则纠正：只追加未来的新课（模式 A）。
+  // 原因：原来把「已出行数 + 1」当作预支付课时重新推算，取到的可能是已签未付等既存的课。
   Future<void> _addNextRow() async {
-    if (selectedSubject == null || _isAddingRow) return;
+    final bean = _nextNewBean;
+    if (bean == null) return;
+    final date = DateFormat('yyyy-MM-dd HH:mm').parse(bean.schedualDate);
     setState(() {
-      _isAddingRow = true;
+      final item = _toPreviewItem(bean, date);
+      item['checked'] = true;
+      item['added'] = true;
+      schedulePreviewList.add(item);
+    });
+    await _loadNextNewBean();
+  }
+
+  // 2026-12-18 按课时预支付改善（勾选式） 新增：取下一节未来的新课（明细里新课的行数 + 1），记到 _nextNewBean
+  Future<void> _loadNextNewBean() async {
+    if (selectedSubject == null) return;
+    final int newCount =
+        schedulePreviewList.where((e) => e['processingMode'] == 'A').length + 1;
+    final int requestNo = ++_nextNewRequestNo;
+    setState(() {
+      _nextNewBean = null;
     });
     final String apiUrl =
         '${KnConfig.apiBaseUrl}${Constants.apiAdvcLsnFeePayPerLsnInfo}/${widget.stuId}/$_searchedYearMonth'
-        '?lessonCount=${schedulePreviewList.length + 1}'
+        '?lessonCount=$_searchedLessonCount'
+        '&newCount=$newCount'
         '&subjectId=${selectedSubject!.subjectId}'
         '&subjectSubId=${selectedSubject!.subjectSubId}';
     try {
@@ -300,31 +344,19 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
         throw Exception('Failed to load next lesson');
       }
       List<dynamic> jsonList = json.decode(utf8.decode(response.bodyBytes));
-      if (jsonList.length <= schedulePreviewList.length) {
-        if (mounted) {
-          KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
-              KnMsg.i.titleError, '推算不出下一节课。');
-        }
-        return;
-      }
-      final bean = Kn02F004AdvcLsnFeePayPerLsnBean.fromJson(jsonList.last);
-      final date = DateFormat('yyyy-MM-dd HH:mm').parse(bean.schedualDate);
+      // 连续点「＋」「－」时，只采用最后一次的结果
+      if (!mounted || requestNo != _nextNewRequestNo) return;
+      final newBeans = jsonList
+          .map((json) => Kn02F004AdvcLsnFeePayPerLsnBean.fromJson(json))
+          .where((b) => b.processingMode == 'A')
+          .toList();
       setState(() {
-        final item = _toPreviewItem(bean, date);
-        item['checked'] = true;
-        item['added'] = true;
-        schedulePreviewList.add(item);
+        _nextNewBean = newBeans.length == newCount ? newBeans.last : null;
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && requestNo == _nextNewRequestNo) {
         KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
             KnMsg.i.titleError, '取得下一节课失败：$e');
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isAddingRow = false;
-        });
       }
     }
   }
@@ -336,6 +368,8 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
       setState(() {
         schedulePreviewList.removeAt(idx);
       });
+      // 2026-12-18 按课时预支付改善（勾选式）：删掉一行后，下一节新课要重新取
+      _loadNextNewBean();
     }
   }
   /* 2026-12-17 按课时预支付改善（勾选式） 新增结束 */
@@ -1224,6 +1258,10 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                                           onChanged: (v) {
                                             setState(() {
                                               item['checked'] = v == true;
+                                              // 2026-12-18 按课时预支付改善（勾选式）：老师勾过的行去掉「超出节数没勾的既存课」标记
+                                              if (v == true) {
+                                                item['over'] = false;
+                                              }
                                             });
                                           },
                                         ),
@@ -1332,10 +1370,9 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                                       children: [
                                         OutlinedButton(
                                           // 「＋」：余额 > 0 时可用
-                                          onPressed: (_balanceCents > 0 &&
-                                                  !_isAddingRow)
-                                              ? _addNextRow
-                                              : null,
+                                          // 2026-12-18 按课时预支付改善（勾选式）：可用条件改为 _canAddRow
+                                          onPressed:
+                                              _canAddRow ? _addNextRow : null,
                                           child: const Text('＋'),
                                         ),
                                         const SizedBox(width: 8),
