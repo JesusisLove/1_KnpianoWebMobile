@@ -1,5 +1,9 @@
 package com.liu.springboot04web.bean;
 
+import java.util.Date;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 public class Kn02F004AdvcLsnFeePayPerLsnBean extends Kn02F003AdvcLsnFeePayBean {
     // 按课时预支付时，用户指定的课时数（一次性预支付多少节课）
     private Integer lessonCount;
@@ -17,6 +21,10 @@ public class Kn02F004AdvcLsnFeePayPerLsnBean extends Kn02F003AdvcLsnFeePayBean {
     private Float lsnCount;
     private Float actualFee;
     private String memo;
+
+    // 2026-12-20 按课时预支付改善（勾选式）：Preview SP 返回的调课日期（没调过课、新课时为null），只用于画面显示
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm")
+    private Date lsnAdjustedDate;
 
     public Integer getLessonCount() {
         return lessonCount;
@@ -65,5 +73,11 @@ public class Kn02F004AdvcLsnFeePayPerLsnBean extends Kn02F003AdvcLsnFeePayBean {
     }
     public void setMemo(String memo) {
         this.memo = memo;
+    }
+    public Date getLsnAdjustedDate() {
+        return lsnAdjustedDate;
+    }
+    public void setLsnAdjustedDate(Date lsnAdjustedDate) {
+        this.lsnAdjustedDate = lsnAdjustedDate;
     }
 }

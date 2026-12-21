@@ -38,6 +38,10 @@ BEGIN
     --   ① 没付清的既存课（模式 B、C）全部返回，不受预支付课时 N 的限制
     --   ② 新课（模式 A）只排在最后一节课（含已付清的课，看调课后的日期）之后的固定排课日；一节课都没有时从指定月 1 号起找
     --   ③ 追加参数 p_newCount（新课的节数）
+    --
+    -- 2026-12-20 按课时预支付改善（勾选式）：每行追加返回调课日期 lsn_adjusted_date（没调过课、新课时为 NULL）
+    --   画面的「推算排课日期」列有调课日期时显示调课日期。schedual_date 不变，单价和课费月份仍按它计算
+    -- 2026-12-21 按课时预支付改善（勾选式）：既存课程按画面显示的日期排列（找课范围仍按 schedual_date）
     -- ============================================================
 
     DECLARE v_first_day DATE;
@@ -84,6 +88,7 @@ BEGIN
     DECLARE v_row_lsn_count DECIMAL(10,4);
     DECLARE v_row_actual_fee DECIMAL(10,2);
     DECLARE v_row_memo VARCHAR(255);
+    DECLARE v_row_adjusted_date DATETIME;                  -- 2026-12-20 按课时预支付改善（勾选式）：调课日期
 
     -- ============================
     -- 1. 获取固定排课信息
@@ -105,7 +110,9 @@ BEGIN
                NULL AS existing_fee_id, NULL AS sequence_no,
                -- 2026-12-17 按课时预支付改善（勾选式）：追加的返回项目
                NULL AS class_duration, NULL AS lsn_count,
-               NULL AS actual_fee, NULL AS memo
+               NULL AS actual_fee, NULL AS memo,
+               -- 2026-12-20 按课时预支付改善（勾选式）：追加调课日期
+               NULL AS lsn_adjusted_date
         WHERE 1 = 0;
         -- 直接退出，不做后续处理
     ELSE
@@ -178,7 +185,9 @@ BEGIN
             class_duration INT,
             lsn_count DECIMAL(10,4),
             actual_fee DECIMAL(10,2),
-            memo VARCHAR(255)
+            memo VARCHAR(255),
+            -- 2026-12-20 按课时预支付改善（勾选式）：追加调课日期
+            lsn_adjusted_date DATETIME
         );
 
         -- ============================
@@ -213,7 +222,9 @@ BEGIN
                       -- AND HOUR(schedual_date) = v_fixed_hour
                       -- AND MINUTE(schedual_date) = v_fixed_minute
                   -- )
-                ORDER BY schedual_date;
+                -- 2026-12-21 按课时预支付改善（勾选式）：明细按画面显示的日期排列（有调课日期用调课日期，没有用计划排课日期）
+                -- ORDER BY schedual_date;
+                ORDER BY COALESCE(lsn_adjusted_date, schedual_date), schedual_date;
 
             DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_nfix_done = 1;
 
@@ -467,12 +478,13 @@ BEGIN
                     */
                     SET v_row_duration = v_row_minutes;
                     SET v_row_memo = NULL;
+                    SET v_row_adjusted_date = NULL;
                     IF v_current_lesson_id IS NOT NULL THEN
                         -- 用单独的块包住，取不到数据时不触发外层游标的 NOT FOUND 处理
                         BEGIN
                             DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
-                            SELECT IFNULL(class_duration, v_row_minutes), memo
-                            INTO v_row_duration, v_row_memo
+                            SELECT IFNULL(class_duration, v_row_minutes), memo, lsn_adjusted_date
+                            INTO v_row_duration, v_row_memo, v_row_adjusted_date
                             FROM t_info_lesson
                             WHERE lesson_id = v_current_lesson_id;
                         END;
@@ -499,7 +511,8 @@ BEGIN
                         v_row_duration,       -- class_duration
                         v_row_lsn_count,      -- lsn_count
                         v_row_actual_fee,     -- actual_fee
-                        v_row_memo            -- memo
+                        v_row_memo,           -- memo
+                        v_row_adjusted_date   -- lsn_adjusted_date（NULL if mode A）
                     );
                     /* 2026-12-17 按课时预支付改善（勾选式） 修正结束 */
 

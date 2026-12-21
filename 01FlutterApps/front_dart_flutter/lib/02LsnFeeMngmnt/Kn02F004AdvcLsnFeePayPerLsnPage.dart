@@ -171,8 +171,9 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
           schedulePreviewList = [];
           for (var bean in serverScheduleBeans) {
             try {
+              // 2026-12-20 按课时预支付改善（勾选式）：「已过期」红字按画面显示的日期判断（有调课日期时用调课日期）
               DateTime date =
-                  DateFormat('yyyy-MM-dd HH:mm').parse(bean.schedualDate);
+                  DateFormat('yyyy-MM-dd HH:mm').parse(bean.showDate);
               // schedulePreviewList.add({
               // 2026-12-17 按课时预支付改善（勾选式）：每行的内容改由 _toPreviewItem 生成（「＋」追加的行也共用）
               schedulePreviewList.add(_toPreviewItem(bean, date));
@@ -226,7 +227,8 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
       'subjectPrice': bean.subjectPrice,
       'subjectSubId': bean.subjectSubId,
       'minutesPerLsn': bean.minutesPerLsn,
-      'schedualDate': bean.schedualDate,
+      'schedualDate': bean.schedualDate, // 执行时传回的计划排课日期（单价、课费月份按它计算）
+      'showDate': bean.showDate, // 2026-12-20 按课时预支付改善（勾选式）：画面显示用的日期
       'isPast': date.isBefore(DateTime.now()),
       'processingMode': bean.processingMode ?? 'A',
       'existingLessonId': bean.existingLessonId, // B/C模式需要
@@ -1312,7 +1314,7 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              '¥${(item['subjectPrice'] as double).toStringAsFixed(0)}  ${CommonMethod.getWeekday(item['schedualDate'])} ${item['schedualDate']}',
+                                              '¥${(item['subjectPrice'] as double).toStringAsFixed(0)}  ${CommonMethod.getWeekday(item['showDate'])} ${item['showDate']}',
                                               style: TextStyle(
                                                 color: isPast
                                                     ? Colors.red

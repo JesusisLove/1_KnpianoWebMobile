@@ -488,10 +488,11 @@
                                         <td>[[${info.subjectName}]]</td>
                                         <td>[[${info.subjectSubName}]]</td>
                                         <td>[[${'¥' + info.subjectPrice}]]</td>
-                                        <td>
-                                            <span th:if="${info.schedualDate != null}"
-                                                th:text="${#dates.format(info.schedualDate, 'yyyy-MM-dd HH:mm')}"
-                                                th:class="${info.schedualDate < #dates.createNow() ? 'past-date' : ''}"></span>
+                                        <!-- 2026-12-20 按课时预支付改善（勾选式）：调过课的课显示调课日期（原来一律显示计划排课日期）。data-schedual-date 不变，执行时仍传计划排课日期 -->
+                                        <td th:with="showDate=${info.lsnAdjustedDate != null ? info.lsnAdjustedDate : info.schedualDate}">
+                                            <span th:if="${showDate != null}"
+                                                th:text="${#dates.format(showDate, 'yyyy-MM-dd HH:mm')}"
+                                                th:class="${showDate < #dates.createNow() ? 'past-date' : ''}"></span>
                                         </td>
                                         <td th:switch="${info.processingMode}">
                                             <span th:case="'A'" class="mode-badge mode-badge-a">新建</span>
