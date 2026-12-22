@@ -60,19 +60,21 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
   String? _subjectLoadError; // 科目列表加载失败时的错误信息
 
   // 双向联动：课时数和金额
-  int lessonCount = 4;
+  // 2026-12-22 按课时预支付改善（勾选式）：课时以半节为单位，由 int 改为 double
+  double lessonCount = 4;
   double amount = 0;
   final TextEditingController _lessonCountController =
       TextEditingController(text: '4');
   final TextEditingController _amountController = TextEditingController();
   String? amountError;
+  String? lessonCountError; // 2026-12-22 按课时预支付改善（勾选式）：课时无效时的红字
 
   List<int> months = List.generate(12, (index) => index + 1);
   // 2026-12-17 按课时预支付改善（勾选式）：推算排课日期时的检索年月（「＋」取下一节课时用）
   String _searchedYearMonth = '';
   // bool _isAddingRow = false;
   // 2026-12-18 按课时预支付改善（勾选式）「＋」的规则纠正：检索时的预支付课时，和事先取好的下一节未来新课（「＋」的可用判断要用它当天的单价）
-  int _searchedLessonCount = 0;
+  double _searchedLessonCount = 0;
   Kn02F004AdvcLsnFeePayPerLsnBean? _nextNewBean;
   int _nextNewRequestNo = 0;
   static const double controlHeight = 40.0;
@@ -388,20 +390,28 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
       } else {
         _amountController.text = '';
         amount = 0;
+        amountError = null;
       }
     });
   }
 
   // 课时数变更 → 自动计算金额
+  // 2026-12-22 按课时预支付改善（勾选式）：课时以半节为单位，无效时显示红字，金额不变（原来是 1～52 的整数，超出时自动按 1 或 52 计算）
   void _onLessonCountChanged(String value) {
-    int count = int.tryParse(value) ?? 0;
-    if (count < 1) count = 1;
-    if (count > 52) count = 52;
     setState(() {
-      lessonCount = count;
-      amountError = null;
+      lessonCount = double.tryParse(value) ?? 0;
+      _checkLessonCount();
       _updateAmountFromLessonCount();
     });
+  }
+
+  // 2026-12-22 按课时预支付改善（勾选式） 新增：预支付课时是否有效（0.5 的整数倍，0.5～52）
+  bool get _isValidLessonCount =>
+      lessonCount >= 0.5 && lessonCount <= 52 && (lessonCount * 2) % 1 == 0;
+
+  // 2026-12-22 按课时预支付改善（勾选式） 新增：检查预支付课时，无效时显示红字
+  void _checkLessonCount() {
+    lessonCountError = _isValidLessonCount ? null : '课时必须是0.5的整数倍（0.5～52）';
   }
 
   // 金额变更 → 自动计算课时数
@@ -412,12 +422,17 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
     setState(() {
       amount = amt;
       if (amt > 0) {
-        if (amt % unitPrice != 0) {
-          amountError = '金额必须是单价(¥${unitPrice.toStringAsFixed(0)})的整数倍';
+        // 2026-12-22 按课时预支付改善（勾选式）：课时以半节为单位，金额必须是半节金额的整数倍（原来必须是单价的整数倍）。
+        // 金额换成「分」再判断，避免小数误差；「金额 × 2 能被单价整除」就是「金额能被半节金额整除」
+        final int doubleCents = (amt * 100).round() * 2;
+        final int priceCents = (unitPrice * 100).round();
+        if (doubleCents % priceCents != 0) {
+          amountError = '金额必须是半节金额(¥${_formatCount(unitPrice / 2)})的整数倍';
         } else {
           amountError = null;
-          lessonCount = (amt / unitPrice).round();
-          _lessonCountController.text = lessonCount.toString();
+          lessonCount = doubleCents / priceCents / 2;
+          _lessonCountController.text = _formatCount(lessonCount);
+          _checkLessonCount();
         }
       } else {
         amountError = null;
@@ -426,9 +441,12 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
   }
 
   void _updateAmountFromLessonCount() {
-    if (selectedSubject != null && selectedSubject!.subjectPrice > 0) {
+    // 2026-12-22 按课时预支付改善（勾选式）：课时无效时金额不变；半节金额可能带小数，不四舍五入成整数
+    if (selectedSubject != null &&
+        selectedSubject!.subjectPrice > 0 &&
+        _isValidLessonCount) {
       amount = lessonCount * selectedSubject!.subjectPrice;
-      _amountController.text = amount.toStringAsFixed(0);
+      _amountController.text = _formatCount(amount);
       amountError = null;
     }
   }
@@ -440,7 +458,7 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
           KnMsg.i.titleError, '请选择科目。');
       return;
     }
-    if (lessonCount < 1) {
+    if (lessonCount < 0.5) {
       KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
           KnMsg.i.titleError, '预支付课时数必须大于0。');
       return;
@@ -598,7 +616,7 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
           KnMsg.i.titleError, '请先点击「推算排课日期」按钮。');
       return;
     }
-    if (lessonCount < 1) {
+    if (lessonCount < 0.5) {
       KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
           KnMsg.i.titleError, '预支付课时数必须大于0。');
       return;
@@ -1048,7 +1066,9 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                                                     controller:
                                                         _amountController,
                                                     keyboardType:
-                                                        TextInputType.number,
+                                                        const TextInputType
+                                                            .numberWithOptions(
+                                                            decimal: true),
                                                     textAlign:
                                                         TextAlign.center,
                                                     style: const TextStyle(
@@ -1111,7 +1131,9 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                                                     controller:
                                                         _lessonCountController,
                                                     keyboardType:
-                                                        TextInputType.number,
+                                                        const TextInputType
+                                                            .numberWithOptions(
+                                                            decimal: true),
                                                     textAlign:
                                                         TextAlign.center,
                                                     style: const TextStyle(
@@ -1153,9 +1175,17 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                                               color: Colors.red,
                                               fontSize: 12)),
                                     ),
+                                  if (lessonCountError != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(lessonCountError!,
+                                          style: const TextStyle(
+                                              color: Colors.red,
+                                              fontSize: 12)),
+                                    ),
                                   const Padding(
                                     padding: EdgeInsets.only(top: 4),
-                                    child: Text('输入任一项，另一项自动计算',
+                                    child: Text('输入任一项，另一项自动计算。课时以半节（0.5节）为单位',
                                         style: TextStyle(
                                             fontSize: 11,
                                             color: Colors.grey)),
@@ -1173,7 +1203,9 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                               height: controlHeight,
                               child: ElevatedButton(
                                 onPressed:
-                                    selectedSubject != null && lessonCount > 0
+                                    selectedSubject != null &&
+                                            _isValidLessonCount &&
+                                            amountError == null
                                         ? _onSearchPressed
                                         : null,
                                 style: ElevatedButton.styleFrom(

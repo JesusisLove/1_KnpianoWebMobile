@@ -5,7 +5,9 @@ DROP PROCEDURE IF EXISTS sp_get_advc_pay_per_lsn_subjects_and_schedual_info //
 CREATE DEFINER=`root`@`%` PROCEDURE `sp_get_advc_pay_per_lsn_subjects_and_schedual_info`(
     IN p_stuId VARCHAR(32),
     IN p_yearMonth VARCHAR(7),
-    IN p_lessonCount INT,
+    -- IN p_lessonCount INT,
+    -- 2026-12-22 按课时预支付改善（勾选式）：预支付课时以半节为单位（例：18.5 节），INT 会把 18.5 四舍五入成 19
+    IN p_lessonCount DECIMAL(5,1),
     IN p_subjectId VARCHAR(32),
     IN p_subjectSubId VARCHAR(32),
     -- 2026-12-18 按课时预支付改善（勾选式）：新课（模式 A）的节数。NULL = 自动推算；画面的「＋」用它指定要排到第几节新课
@@ -42,6 +44,7 @@ BEGIN
     -- 2026-12-20 按课时预支付改善（勾选式）：每行追加返回调课日期 lsn_adjusted_date（没调过课、新课时为 NULL）
     --   画面的「推算排课日期」列有调课日期时显示调课日期。schedual_date 不变，单价和课费月份仍按它计算
     -- 2026-12-21 按课时预支付改善（勾选式）：既存课程按画面显示的日期排列（找课范围仍按 schedual_date）
+    -- 2026-12-22 按课时预支付改善（勾选式）：预支付课时 N 以半节为单位，参数 p_lessonCount 由 INT 改为 DECIMAL(5,1)。新课仍只能是整节
     -- ============================================================
 
     DECLARE v_first_day DATE;

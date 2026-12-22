@@ -5,6 +5,7 @@ import com.liu.springboot04web.bean.Kn02F004FeePaid4MobileBean;
 import com.liu.springboot04web.constant.KNConstant;
 import com.liu.springboot04web.mapper.Kn02F002FeeMapper;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -144,12 +145,20 @@ public class Kn02F002FeeDao {
         }
         List<Map<String, Object>> dateRows = knLsnFee001Mapper.getLessonDatesByFeeIds(lsnFeeIds);
         Map<String, String> feeIdToLessonDates = new HashMap<>();
+        Map<String, String> feeIdToFirstDate = new HashMap<>();
         for (Map<String, Object> row : dateRows) {
             feeIdToLessonDates.put((String) row.get("lsnFeeId"), (String) row.get("lessonDates"));
+            feeIdToFirstDate.put((String) row.get("lsnFeeId"), (String) row.get("firstLessonDate"));
         }
         for (Kn02F004FeePaid4MobileBean bean : list) {
             bean.setLessonDates(feeIdToLessonDates.get(bean.getLsnFeeId()));
         }
+        // 2026-12-22 课费明细按「月份 → 科目 → 上课日期」升序排列（原来SQL只按月份、科目排，同一科目内的日期顺序不固定）。
+        // 一条课费对应多节课时按最早的一节排；没有对应课程的课费（空月课费）排在最后。
+        list.sort(Comparator.comparing(Kn02F004FeePaid4MobileBean::getLsnMonth)
+                .thenComparing(Kn02F004FeePaid4MobileBean::getSubjectId)
+                .thenComparing(bean -> feeIdToFirstDate.get(bean.getLsnFeeId()),
+                        Comparator.nullsLast(Comparator.naturalOrder())));
     }
 
     // 手机前端课程进度统计页面的上课完了Tab页（统计指定年度中的每一个已经签到完了的课程（已支付/未支付的课程都算）

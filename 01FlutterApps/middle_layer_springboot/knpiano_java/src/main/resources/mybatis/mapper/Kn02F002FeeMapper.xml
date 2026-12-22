@@ -568,24 +568,35 @@ https://mybatis.org/mybatis-3/getting-started.htmlf
 
     <!-- 课程日期批量取得：按课费ID列表批量查询每个课费对应的所有课程上课日期（格式：日/月（星期），逗号+空格拼接），
          用于课程费用详细画面初期化时展示课费ID与课程的对应关系，方便核对数据。
-         日期取scanqr_date（签到日期）：课费记录只在课程签到后才会生成，所以关联的课程记录scanqr_date必定有值，
-         且该字段是学生实际上课的日期，调课后签到日期本来就会反映调课后的真实日期，不需要额外判断schedual_date/lsn_adjusted_date。
+         2026-12-22 上课日期按「签到日期 → 调课日期 → 计划排课日期」的顺序取，前面的没有值就用后面的。
+         签到日期scanqr_date是学生实际上课的日期；按课时预支付会给还没签到的课生成课费，这时没有签到日期，要用后面两个。
+         2026-12-22 追加返回firstLessonDate（该课费最早的一节课的上课日期时间），Dao层用它把课费明细按上课日期升序排列。
+         2026-12-22 一条课费只对应一节课时，日期后面加上课时间（例：9/11（Mon）11:00），用来区分同一天的两节课；
+         对应多节课时（按月付费）只显示日期，避免文字太长被截断。
          JOIN逻辑参考getLessonDetailByFeeId，但改为按lsn_fee_id列表批量查询；新增SQL，不修改任何已有SQL。 -->
     <select id="getLessonDatesByFeeIds" resultType="java.util.Map">
         SELECT
             fee.lsn_fee_id AS lsnFeeId,
-            GROUP_CONCAT(
-                CONCAT(DAY(lsn.scanqr_date), '/', MONTH(lsn.scanqr_date), '（',
-                       ELT(DAYOFWEEK(lsn.scanqr_date), 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'), '）')
-                ORDER BY lsn.scanqr_date SEPARATOR ', '
-            ) AS lessonDates
-        FROM t_info_lesson_fee fee
-        JOIN t_info_lesson lsn ON fee.lesson_id = lsn.lesson_id
-        WHERE fee.lsn_fee_id IN
-            <foreach item="lsnFeeId" collection="lsnFeeIds" open="(" separator="," close=")">
-                #{lsnFeeId}
-            </foreach>
-          AND fee.del_flg = 0
+            CONCAT(
+                GROUP_CONCAT(
+                    CONCAT(DAY(fee.lesson_date), '/', MONTH(fee.lesson_date), '（',
+                           ELT(DAYOFWEEK(fee.lesson_date), 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'), '）')
+                    ORDER BY fee.lesson_date SEPARATOR ', '
+                ),
+                IF(COUNT(*) = 1, DATE_FORMAT(MIN(fee.lesson_date), '%H:%i'), '')
+            ) AS lessonDates,
+            DATE_FORMAT(MIN(fee.lesson_date), '%Y-%m-%d %H:%i') AS firstLessonDate
+        FROM (
+            SELECT f.lsn_fee_id,
+                   COALESCE(lsn.scanqr_date, lsn.lsn_adjusted_date, lsn.schedual_date) AS lesson_date
+            FROM t_info_lesson_fee f
+            JOIN t_info_lesson lsn ON f.lesson_id = lsn.lesson_id
+            WHERE f.lsn_fee_id IN
+                <foreach item="lsnFeeId" collection="lsnFeeIds" open="(" separator="," close=")">
+                    #{lsnFeeId}
+                </foreach>
+              AND f.del_flg = 0
+        ) fee
         GROUP BY fee.lsn_fee_id
     </select>
 

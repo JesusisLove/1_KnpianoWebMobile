@@ -4,6 +4,7 @@ import org.apache.ibatis.annotations.Param;
 
 import com.liu.springboot04web.bean.Kn02F004AdvcLsnFeePayPerLsnBean;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -13,9 +14,10 @@ public interface Kn02F004AdvcLsnFeePayPerLsnMapper {
 
     public List<Kn02F004AdvcLsnFeePayPerLsnBean> getAdvcFeePayPerLsnSubjectsByStuId(@Param("stuId") String stuId);
 
+    // 2026-12-22 按课时预支付改善（勾选式）：lessonCount 以半节为单位，由 Integer 改为 BigDecimal
     public List<Kn02F004AdvcLsnFeePayPerLsnBean> getAdvcFeePayPerLsnInfo(@Param("stuId") String stuId,
                                                                           @Param("yearMonth") String yearMonth,
-                                                                          @Param("lessonCount") Integer lessonCount,
+                                                                          @Param("lessonCount") BigDecimal lessonCount,
                                                                           @Param("subjectId") String subjectId,
                                                                           @Param("subjectSubId") String subjectSubId,
                                                                           @Param("newCount") Integer newCount);

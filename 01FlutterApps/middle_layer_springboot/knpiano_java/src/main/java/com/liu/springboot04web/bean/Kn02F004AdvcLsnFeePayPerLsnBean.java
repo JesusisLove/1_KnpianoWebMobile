@@ -1,12 +1,14 @@
 package com.liu.springboot04web.bean;
 
+import java.math.BigDecimal;
 import java.util.Date;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 
 public class Kn02F004AdvcLsnFeePayPerLsnBean extends Kn02F003AdvcLsnFeePayBean {
     // 按课时预支付时，用户指定的课时数（一次性预支付多少节课）
-    private Integer lessonCount;
+    // 2026-12-22 按课时预支付改善（勾选式）：以半节为单位（例：18.5 节），由 Integer 改为 BigDecimal
+    private BigDecimal lessonCount;
 
     // Preview SP返回的处理模式标识（A=新建, B=复用lesson, C=复用lesson+fee）
     private String processingMode;
@@ -26,10 +28,10 @@ public class Kn02F004AdvcLsnFeePayPerLsnBean extends Kn02F003AdvcLsnFeePayBean {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm")
     private Date lsnAdjustedDate;
 
-    public Integer getLessonCount() {
+    public BigDecimal getLessonCount() {
         return lessonCount;
     }
-    public void setLessonCount(Integer lessonCount) {
+    public void setLessonCount(BigDecimal lessonCount) {
         this.lessonCount = lessonCount;
     }
     public String getProcessingMode() {

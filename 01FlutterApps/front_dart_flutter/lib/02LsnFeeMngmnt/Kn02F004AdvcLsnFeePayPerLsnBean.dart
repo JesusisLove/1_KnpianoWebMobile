@@ -22,7 +22,8 @@ class Kn02F004AdvcLsnFeePayPerLsnBean {
   final String bankName;
   final int advcFlg;
   late bool isChecked;
-  late int lessonCount; // 按课时预支付的课时数
+  // 2026-12-22 按课时预支付改善（勾选式）：课时以半节为单位，由 int 改为 double
+  late double lessonCount; // 按课时预支付的课时数
   // Preview SP返回的处理模式（A=新建, B=复用lesson, C=复用lesson+fee）
   final String? processingMode;
   final String? existingLessonId;
@@ -116,7 +117,7 @@ class Kn02F004AdvcLsnFeePayPerLsnBean {
       bankName: json['bankName'] ?? '',
       advcFlg: json['advcFlg'] ?? 0,
       isChecked: false,
-      lessonCount: json['lessonCount'] ?? 4, // 默认4节课
+      lessonCount: json['lessonCount']?.toDouble() ?? 4.0, // 默认4节课
       processingMode: json['processingMode'] as String?,
       existingLessonId: json['existingLessonId'] as String?,
       existingFeeId: json['existingFeeId'] as String?,

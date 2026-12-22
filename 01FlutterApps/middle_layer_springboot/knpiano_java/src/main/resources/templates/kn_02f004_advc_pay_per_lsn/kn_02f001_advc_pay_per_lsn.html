@@ -356,7 +356,7 @@
                                 <div class="d-flex align-items-center">
                                     <!-- 2026-12-17 按课时预支付改善（勾选式）：加上 name，推算排课日期后预支付金额也保留显示（原来没有 name，推算后金额消失） -->
                                     <input type="number" class="form-control" id="amountInput" name="amount" style="width:140px;"
-                                        min="0" step="1"
+                                        min="0" step="any"
                                         th:value="${advcPayMap != null && advcPayMap['amount'] != null ? advcPayMap['amount'] : ''}">
                                     <span class="ml-1">元</span>
                                 </div>
@@ -369,14 +369,16 @@
                             <div class="form-group mb-0">
                                 <label>预支付课时</label>
                                 <div class="d-flex align-items-center">
+                                    <!-- 2026-12-22 按课时预支付改善（勾选式）：以半节为单位（原来 min="1"，只能输入整数） -->
                                     <input type="number" class="form-control" id="lessonCountInput" name="lessonCount"
-                                        style="width:100px;" min="1" max="52" value="4"
+                                        style="width:100px;" min="0.5" max="52" step="0.5" value="4"
                                         th:value="${advcPayMap != null && advcPayMap['lessonCount'] != null ? advcPayMap['lessonCount'] : '4'}">
                                     <span class="ml-1">节</span>
                                 </div>
+                                <div id="lessonCountError" class="validation-error" style="display:none;"></div>
                             </div>
                         </div>
-                        <small class="text-muted mt-1 d-block">输入任一项，另一项自动计算。金额必须是单价的整数倍。</small>
+                        <small class="text-muted mt-1 d-block">输入任一项，另一项自动计算。课时以半节（0.5节）为单位，金额必须是半节金额的整数倍。</small>
                     </div>
 
                     <!-- 隐藏域 -->
@@ -420,7 +422,9 @@
                                     <!-- 2026-12-17 交费方式是科目层面（学生×科目）的属性，说明文字由「学生」改为「科目」 -->
                                     <!-- <dd>①本页面仅限于按课时交费（pay_style=0）的学生的课费预支付。</dd> -->
                                     <dd>①本页面仅限于按课时交费（pay_style=0）的科目的课费预支付。</dd>
-                                    <dd>②输入预支付金额或课时数，两者自动联动计算。金额必须是课时单价的整数倍。</dd>
+                                    <!-- 2026-12-22 按课时预支付改善（勾选式）：课时以半节为单位 -->
+                                    <!-- <dd>②输入预支付金额或课时数，两者自动联动计算。金额必须是课时单价的整数倍。</dd> -->
+                                    <dd>②选好学生、科目和年月后，输入预支付金额或课时数，两者自动联动计算。课时以半节（0.5节）为单位，金额必须是半节金额（课时单价的一半）的整数倍。</dd>
                                     <dd>③有固定排课：根据开始年月+固定排课信息自动推算排课日期。</dd>
                                     <dd>④每节课的费用 = 课时单价（不像按月交费那样乘以4）。</dd>
                                     <dd>⑤注意：如果发现排课日期字体显示红色，就表示推算的该日期与系统当前日期相比已经过期了，但对预支付操作没有影响。</dd>
@@ -454,16 +458,16 @@
                             <table class="table styled-table table-sm" id="scheduleTable">
                                 <thead>
                                     <tr>
-                                        <!-- 2026-12-17 按课时预支付改善（勾选式）：追加 勾选、节数、金额、备注 列 -->
+                                        <!-- 2026-12-17 按课时预支付改善（勾选式）：追加 勾选、节数、金额、备注 列；2026-12-22 处理模式列移到备注前面 -->
                                         <th>勾选</th>
                                         <th>No.</th>
                                         <th>科目名称</th>
                                         <th>子科目</th>
                                         <th>课时单价</th>
                                         <th>推算排课日期</th>
-                                        <th>处理模式</th>
                                         <th>节数</th>
                                         <th>金额</th>
+                                        <th>处理模式</th>
                                         <th>备注</th>
                                     </tr>
                                 </thead>
@@ -494,13 +498,13 @@
                                                 th:text="${#dates.format(showDate, 'yyyy-MM-dd HH:mm')}"
                                                 th:class="${showDate < #dates.createNow() ? 'past-date' : ''}"></span>
                                         </td>
+                                        <td class="col-lsn-count"></td>
+                                        <td class="col-actual-fee"></td>
                                         <td th:switch="${info.processingMode}">
                                             <span th:case="'A'" class="mode-badge mode-badge-a">新建</span>
                                             <span th:case="'B'" class="mode-badge mode-badge-b">既存未签</span>
                                             <span th:case="'C'" class="mode-badge mode-badge-c">已签未付</span>
                                         </td>
-                                        <td class="col-lsn-count"></td>
-                                        <td class="col-actual-fee"></td>
                                         <td>[[${info.memo}]]</td>
                                     </tr>
                                 </tbody>
@@ -696,7 +700,7 @@
         function initScheduleRows() {
             var rows = getScheduleRows();
             if (rows.length === 0) { return; }
-            var target = parseInt(document.getElementById('lessonCountInput').value) || 0;
+            var target = parseFloat(document.getElementById('lessonCountInput').value) || 0;
             var cum = 0;
             var stopped = false;
             rows.forEach(function (row) {
@@ -736,7 +740,7 @@
             var rows = getScheduleRows();
             if (rows.length === 0) { return; }
             var amount = parseFloat(document.getElementById('amountInput').value) || 0;
-            var target = parseInt(document.getElementById('lessonCountInput').value) || 0;
+            var target = parseFloat(document.getElementById('lessonCountInput').value) || 0;
             var feeCents = 0;
             var cnt = 0;
             rows.forEach(function (row) {
@@ -835,15 +839,15 @@
                 info.subjectSubName,
                 '¥' + info.subjectPrice,
                 '<span class="' + (isPast ? 'past-date' : '') + '">' + info.schedualDate + '</span>',
-                '<span class="mode-badge ' + badge[0] + '">' + badge[1] + '</span>',
                 '<span class="col-lsn-count"></span>',
                 '<span class="col-actual-fee"></span>',
+                '<span class="mode-badge ' + badge[0] + '">' + badge[1] + '</span>',
                 ''
             ];
             cells.forEach(function (c, i) {
                 var td = document.createElement('td');
-                if (i === 7) { td.className = 'col-lsn-count'; }
-                else if (i === 8) { td.className = 'col-actual-fee'; }
+                if (i === 6) { td.className = 'col-lsn-count'; }
+                else if (i === 7) { td.className = 'col-actual-fee'; }
                 else if (i === 9) { td.textContent = info.memo || ''; }
                 else { td.innerHTML = c; }
                 tr.appendChild(td);
@@ -896,6 +900,7 @@
             currentUnitPrice = 0;
             document.getElementById('unitPriceDisplay').textContent = '--';
             document.getElementById('amountInput').value = '';
+            showInputError('amountError', '');
 
             if (stuId) {
                 // AJAX获取该生的科目列表
@@ -936,34 +941,57 @@
                 document.getElementById('subjectSubNameHidden').value = selectedOption.getAttribute('data-sub-name') || '';
 
                 // 课时数不变时，自动计算金额
-                var lessonCount = parseInt(document.getElementById('lessonCountInput').value) || 0;
-                if (lessonCount > 0 && currentUnitPrice > 0) {
+                // 2026-12-22 按课时预支付改善（勾选式）：课时以半节为单位
+                var lessonCount = parseFloat(document.getElementById('lessonCountInput').value) || 0;
+                if (isValidLessonCount(lessonCount) && currentUnitPrice > 0) {
                     document.getElementById('amountInput').value = lessonCount * currentUnitPrice;
+                    showInputError('amountError', '');
                 }
             } else {
                 currentUnitPrice = 0;
                 document.getElementById('unitPriceDisplay').textContent = '--';
                 document.getElementById('amountInput').value = '';
+                showInputError('amountError', '');
             }
             updateSearchButtonState();
         });
 
+        // 2026-12-22 按课时预支付改善（勾选式） 新增：预支付课时是否有效（0.5 的整数倍，0.5～52）
+        function isValidLessonCount(n) {
+            return n >= 0.5 && n <= 52 && (n * 2) % 1 === 0;
+        }
+
+        // 2026-12-22 按课时预支付改善（勾选式） 新增：显示或清除输入框下面的红字（message 为空时清除）
+        function showInputError(id, message) {
+            var errorDiv = document.getElementById(id);
+            errorDiv.textContent = message;
+            errorDiv.style.display = message ? 'block' : 'none';
+        }
+
+        // 2026-12-22 按课时预支付改善（勾选式） 新增：检查预支付课时，无效时显示红字
+        function checkLessonCount(n) {
+            showInputError('lessonCountError', isValidLessonCount(n) ? '' : '课时必须是0.5的整数倍（0.5～52）');
+        }
+
         // 金额输入 → 自动计算课时数
         document.getElementById('amountInput').addEventListener('input', function () {
             var amount = parseFloat(this.value) || 0;
-            var errorDiv = document.getElementById('amountError');
+            // 2026-12-22 按课时预支付改善（勾选式）：课时以半节为单位，金额必须是半节金额的整数倍（原来必须是单价的整数倍）。
+            // 金额换成「分」再判断，避免小数误差；「金额 × 2 能被单价整除」就是「金额能被半节金额整除」
+            var doubleCents = Math.round(amount * 100) * 2;
+            var priceCents = Math.round(currentUnitPrice * 100);
 
             if (currentUnitPrice > 0 && amount > 0) {
-                if (amount % currentUnitPrice !== 0) {
-                    errorDiv.textContent = '金额必须是单价(¥' + currentUnitPrice + ')的整数倍';
-                    errorDiv.style.display = 'block';
+                if (doubleCents % priceCents !== 0) {
+                    showInputError('amountError', '金额必须是半节金额(¥' + (currentUnitPrice / 2) + ')的整数倍');
                 } else {
-                    errorDiv.style.display = 'none';
-                    var lessonCount = Math.floor(amount / currentUnitPrice);
+                    showInputError('amountError', '');
+                    var lessonCount = doubleCents / priceCents / 2;
                     document.getElementById('lessonCountInput').value = lessonCount;
+                    checkLessonCount(lessonCount);
                 }
             } else {
-                errorDiv.style.display = 'none';
+                showInputError('amountError', '');
             }
             updateSearchButtonState();
             // 2026-12-17 按课时预支付改善（勾选式）：预支付金额变化时重算余额
@@ -972,23 +1000,36 @@
 
         // 课时数输入 → 自动计算金额
         document.getElementById('lessonCountInput').addEventListener('input', function () {
-            var lessonCount = parseInt(this.value) || 0;
-            if (currentUnitPrice > 0 && lessonCount > 0) {
+            // 2026-12-22 按课时预支付改善（勾选式）：课时以半节为单位，无效时显示红字，金额不变
+            var lessonCount = parseFloat(this.value) || 0;
+            checkLessonCount(lessonCount);
+            if (currentUnitPrice > 0 && isValidLessonCount(lessonCount)) {
                 document.getElementById('amountInput').value = lessonCount * currentUnitPrice;
-                document.getElementById('amountError').style.display = 'none';
+                showInputError('amountError', '');
             }
             updateSearchButtonState();
             // 2026-12-17 按课时预支付改善（勾选式）：预支付课时变化时重算剩余预支付课时
             updateTotals();
         });
 
-        // 更新「推算排课日期」按钮的启用/禁用状态
+        // 更新「推算排课日期」按钮、预支付金额和预支付课时输入框的启用/禁用状态
         function updateSearchButtonState() {
             var stuId = document.getElementById('studentSelect').value;
             var subjectId = document.getElementById('subjectSelect').value;
-            var lessonCount = parseInt(document.getElementById('lessonCountInput').value) || 0;
+            var lessonCount = parseFloat(document.getElementById('lessonCountInput').value) || 0;
 
-            var enabled = stuId && subjectId && lessonCount > 0;
+            // 2026-12-22 按课时预支付改善（勾选式）：学生、科目、年、月都有值时，预支付金额和预支付课时才可以输入（月份「ALL」当作空）。
+            // 原因：没选科目时没有单价，不能联动
+            var year = document.getElementById('lsnfeeyear').value;
+            var month = document.getElementById('monthSelect').value;
+            var ready = !!(stuId && subjectId && year && month && month !== 'ALL');
+            document.getElementById('amountInput').disabled = !ready;
+            document.getElementById('lessonCountInput').disabled = !ready;
+
+            // var enabled = stuId && subjectId && lessonCount > 0;
+            // 2026-12-22 按课时预支付改善（勾选式）：输入框不可用、课时无效，或金额下面有红字时，不能推算
+            var enabled = ready && isValidLessonCount(lessonCount)
+                && !document.getElementById('amountError').textContent;
             document.getElementById('searchButton').disabled = !enabled;
         }
 
@@ -1030,7 +1071,7 @@
             // var subjectSubName = document.getElementById('subjectSubNameHidden').value;
             // var subjectPrice = parseFloat(document.getElementById('subjectPriceHidden').value);
             // var minutesPerLsn = parseInt(document.getElementById('minutesPerLsnHidden').value);
-            var lessonCount = parseInt(document.getElementById('lessonCountInput').value);
+            var lessonCount = parseFloat(document.getElementById('lessonCountInput').value);
 
             // 构建完整的 Preview 结果列表
             var dataToSend = [];

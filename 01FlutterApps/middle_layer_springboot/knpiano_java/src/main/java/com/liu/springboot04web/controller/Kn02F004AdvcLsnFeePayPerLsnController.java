@@ -19,6 +19,7 @@ import com.liu.springboot04web.mapper.Kn03D003BnkMapper;
 import com.liu.springboot04web.othercommon.DateUtils;
 import com.liu.springboot04web.service.ComboListInfoService;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.ArrayList;
@@ -75,11 +76,12 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
     // // 前端传入「已出行数 + 1」作为 lessonCount，取返回结果的最后一行，就是明细最后一行之后的下一节课。
     // 2026-12-18 按课时预支付改善（勾选式）「＋」的规则纠正：前端传入「明细里新课的行数 + 1」作为 newCount，返回结果的最后一行就是下一节未来的新课。
     // 原因：原来的方法会取到已签未付等既存的课，而「＋」只能追加未来的新课。
+    // 2026-12-22 按课时预支付改善（勾选式）：lessonCount 以半节为单位，由 Integer 改为 BigDecimal
     @GetMapping("/kn_advc_pay_per_lsn/rows")
     @ResponseBody
     public List<Kn02F004AdvcLsnFeePayPerLsnBean> getScheduleRows(@RequestParam("stuId") String stuId,
             @RequestParam("yearMonth") String yearMonth,
-            @RequestParam("lessonCount") Integer lessonCount,
+            @RequestParam("lessonCount") BigDecimal lessonCount,
             @RequestParam("subjectId") String subjectId,
             @RequestParam("subjectSubId") String subjectSubId,
             @RequestParam("newCount") Integer newCount) {
@@ -95,8 +97,11 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
         String subjectId = (String) queryParams.get("subjectId");
         String subjectSubId = (String) queryParams.get("subjectSubId");
         String lessonCountStr = (String) queryParams.get("lessonCount");
-        int lessonCount = 4;
-        try { lessonCount = Integer.parseInt(lessonCountStr); } catch (Exception e) { /* default 4 */ }
+        // int lessonCount = 4;
+        // try { lessonCount = Integer.parseInt(lessonCountStr); } catch (Exception e) { /* default 4 */ }
+        // 2026-12-22 按课时预支付改善（勾选式）：预支付课时以半节为单位。原来按整数解析，18.5 会解析失败，变成默认的 4 节
+        BigDecimal lessonCount = new BigDecimal(4);
+        try { lessonCount = new BigDecimal(lessonCountStr); } catch (Exception e) { /* default 4 */ }
 
         if (!validateHasError(model, queryParams, null)) {
             String yearMonth = queryParams.get("selectedyear") + "-" + lsnMonth;
