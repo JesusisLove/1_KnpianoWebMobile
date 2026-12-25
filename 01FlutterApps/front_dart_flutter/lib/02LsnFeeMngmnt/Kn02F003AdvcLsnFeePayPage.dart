@@ -46,6 +46,7 @@ class _Kn02F003AdvcLsnFeePayPageState extends State<Kn02F003AdvcLsnFeePayPage> {
   List<Map<String, dynamic>> bankList = [];
   late List<int> years;
   String? selectedBank;
+  DateTime selectedPayDate = DateTime.now(); // 2026-12-23 预支付入账日期
   String titleName = "的课费预支付";
   bool _isLoading = false; // 用于页面整体加载状态
 
@@ -228,6 +229,21 @@ class _Kn02F003AdvcLsnFeePayPageState extends State<Kn02F003AdvcLsnFeePayPage> {
     );
   }
 
+  // 2026-12-23 预支付入账日期 新增：选择入账日期（去年 1 月 1 日～今天）
+  Future<void> _selectPayDate() async {
+    final DateTime now = DateTime.now();
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: selectedPayDate,
+      firstDate: DateTime(now.year - 1, 1, 1),
+      lastDate: now,
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
+    );
+    if (picked != null) {
+      setState(() => selectedPayDate = picked);
+    }
+  }
+
   // 新增：执行课费预支付的方法
   Future<void> executeAdvcLsnPay() async {
     // 检查是否有选中的科目
@@ -253,9 +269,10 @@ class _Kn02F003AdvcLsnFeePayPageState extends State<Kn02F003AdvcLsnFeePayPage> {
       return;
     }
 
-    // 更新选中项目的银行ID
+    // 更新选中项目的银行ID、入账日期
     for (var item in selectedItems) {
       item.bankId = selectedBank!;
+      item.payDate = DateFormat('yyyy-MM-dd').format(selectedPayDate);
     }
 
     final String yearMonth =
@@ -385,7 +402,7 @@ class _Kn02F003AdvcLsnFeePayPageState extends State<Kn02F003AdvcLsnFeePayPage> {
                                     style: TextStyle(fontSize: 12)),
                                 Text('③点击排课日期，可以另择日期进行预排课。',
                                     style: TextStyle(fontSize: 12)),
-                                Text('④选择银行名称，点击【课费预支付】完成预支付操作。',
+                                Text('④选择入账日期和银行名称，点击【课费预支付】完成预支付操作。',
                                     style: TextStyle(fontSize: 12)),
                                 Text('※一旦预支付完成，再预支付程序也不会重复执行预支付。',
                                     style: TextStyle(fontSize: 12)),
@@ -495,6 +512,36 @@ class _Kn02F003AdvcLsnFeePayPageState extends State<Kn02F003AdvcLsnFeePayPage> {
                                 },
                               ),
                             ),
+                          // 2026-12-23 预支付入账日期：默认今天，可选去年 1 月 1 日～今天
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                            child: InkWell(
+                              onTap: _selectPayDate,
+                              child: Container(
+                                height: controlHeight,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 10),
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: Colors.red),
+                                  borderRadius: BorderRadius.circular(10),
+                                  color: Colors.pink[50],
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      '入账日期: ${DateFormat('yyyy-MM-dd').format(selectedPayDate)}',
+                                      style:
+                                          const TextStyle(color: Colors.red),
+                                    ),
+                                    const Icon(Icons.calendar_today,
+                                        size: 18, color: Colors.red),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                           // 银行选择（左）+ 课费预支付按钮（右）
                           Padding(
                             padding:

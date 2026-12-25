@@ -54,6 +54,7 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
   List<Map<String, dynamic>> bankList = [];
   late List<int> years;
   String? selectedBank;
+  DateTime selectedPayDate = DateTime.now(); // 2026-12-23 预支付入账日期
   String titleName = "的按课时预支付";
   bool _isLoading = false;
   bool _hasSchedule = false;
@@ -604,6 +605,21 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
     );
   }
 
+  // 2026-12-23 预支付入账日期 新增：选择入账日期（去年 1 月 1 日～今天）
+  Future<void> _selectPayDate() async {
+    final DateTime now = DateTime.now();
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: selectedPayDate,
+      firstDate: DateTime(now.year - 1, 1, 1),
+      lastDate: now,
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
+    );
+    if (picked != null) {
+      setState(() => selectedPayDate = picked);
+    }
+  }
+
   // 执行按课时预支付
   Future<void> executeAdvcLsnPayPerLesson() async {
     if (selectedSubject == null) {
@@ -671,6 +687,7 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
         // record['subjectPrice'] = selectedSubject!.subjectPrice;
         // record['minutesPerLsn'] = selectedSubject!.minutesPerLsn;
         record['bankId'] = selectedBank!;
+        record['payDate'] = DateFormat('yyyy-MM-dd').format(selectedPayDate);
         record['lessonCount'] = lessonCount;
       }
 
@@ -824,7 +841,7 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                                     style: TextStyle(fontSize: 12)),
                                 Text('③指定开始年月，点击【推算排课日期】。',
                                     style: TextStyle(fontSize: 12)),
-                                Text('④确认排课预览后，选择银行，点击【按课时预支付】。',
+                                Text('④确认排课预览后，选择入账日期和银行，点击【按课时预支付】。',
                                     style: TextStyle(fontSize: 12)),
                                 Text('※每节课单独创建课程和费用记录，费用=课时单价。',
                                     style: TextStyle(fontSize: 12)),
@@ -1445,6 +1462,36 @@ class _Kn02F004AdvcLsnFeePayPerLsnPageState
                               ),
                             ),
 
+                          // 2026-12-23 预支付入账日期：默认今天，可选去年 1 月 1 日～今天
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                            child: InkWell(
+                              onTap: _selectPayDate,
+                              child: Container(
+                                height: controlHeight,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 10),
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: Colors.blue),
+                                  borderRadius: BorderRadius.circular(10),
+                                  color: Colors.blue[50],
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      '入账日期: ${DateFormat('yyyy-MM-dd').format(selectedPayDate)}',
+                                      style:
+                                          const TextStyle(color: Colors.blue),
+                                    ),
+                                    const Icon(Icons.calendar_today,
+                                        size: 18, color: Colors.blue),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                           // 银行选择 + 按课时预支付按钮
                           Padding(
                             padding:

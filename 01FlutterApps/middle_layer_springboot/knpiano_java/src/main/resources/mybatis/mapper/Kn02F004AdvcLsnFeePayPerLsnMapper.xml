@@ -165,6 +165,7 @@
             #{lsnSeqCode,               mode=IN, jdbcType=VARCHAR},
             #{feeSeqCode,               mode=IN, jdbcType=VARCHAR},
             #{paySeqCode,               mode=IN, jdbcType=VARCHAR},
+            #{payDate,                  mode=IN, jdbcType=DATE},
             #{previewJson,              mode=IN, jdbcType=VARCHAR},
             #{paramMap.result,          mode=OUT, jdbcType=INTEGER}
         )}

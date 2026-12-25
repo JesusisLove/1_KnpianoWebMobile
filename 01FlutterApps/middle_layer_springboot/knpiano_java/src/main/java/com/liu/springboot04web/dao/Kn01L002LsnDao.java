@@ -136,6 +136,12 @@ public class Kn01L002LsnDao {
             } else if (knLsn001Bean.getLessonType() == 0 && advcPaidBean != null) {
                 // 课结算的预支付课（模式A）：课费已在预支付时写好，对课费表不做任何操作。
             /* 2026-11-16 BUG-20261116 按课时预支付（模式A）的课签到时不再写课费，撤销签到时不删课费 修正结束 */
+            /* 2026-12-24 BUG-20261224 已经有课费的课签到时不再写课费，付过钱的课撤销签到时不删课费 修正开始 */
+            // 原因：课已排好、还没签到就先付钱的课（按课时预支付的模式B），课费已经写好，但不记录在预支付表里。
+            //       只看预支付表的话，签到时会再写一条未支付的课费，同一节课出现两条课费。所以这里直接看课费表。
+            } else if (hasLsnFee(lessonId)) {
+                // 这节课已经有课费：只登记签到，对课费表不做任何操作。
+            /* 2026-12-24 BUG-20261224 已经有课费的课签到时不再写课费，付过钱的课撤销签到时不删课费 修正结束 */
             } else {
                 // 对签到的课程执行课费计算
                 addNewLsnFee(knLsn001Bean);
@@ -290,6 +296,15 @@ public class Kn01L002LsnDao {
 
     }
 
+    /* 2026-12-24 BUG-20261224 已经有课费的课签到时不再写课费，付过钱的课撤销签到时不删课费 追加开始 */
+    // 课费表里有没有这节课的课费（不管是签到时写的，还是预支付时写的）
+    private boolean hasLsnFee(String lessonId) {
+        Map<String, Object> condition = new HashMap<>();
+        condition.put("lesson_id", lessonId);
+        return !kn02F002FeeDao.searchLsnFee(condition).isEmpty();
+    }
+    /* 2026-12-24 BUG-20261224 已经有课费的课签到时不再写课费，付过钱的课撤销签到时不删课费 追加结束 */
+
     // 撤销时，对课费管理表登录的该科目的课费执行删除操作
     private void undoNewLsnFee(Kn01L002LsnBean knLsn001Bean) {
         // 从课费管理表取得该课的lsn_fee_id
@@ -322,6 +337,12 @@ public class Kn01L002LsnDao {
         } else if (knLsn001Bean.getLessonType() == 0 && advcPaidBean != null) {
             // 课结算的预支付课（模式A）：课费不删除。
         /* 2026-11-16 BUG-20261116 按课时预支付（模式A）的课签到时不再写课费，撤销签到时不删课费 修正结束 */
+        /* 2026-12-24 BUG-20261224 已经有课费的课签到时不再写课费，付过钱的课撤销签到时不删课费 修正开始 */
+        // 原因：付过钱的课撤销签到时，原来会把课费物理删除，支付记录就对不上任何课。
+        //       只限按节付钱的课（课结算、月加课）。月计划课整月一起付钱，几节课共用一个课费编号，保持原来的处理。
+        } else if (knLsn001Bean.getLessonType() != 1 && feeBean.getOwnFlg() == 1) {
+            // 课费已支付：课费和支付记录都保留，只撤销签到。
+        /* 2026-12-24 BUG-20261224 已经有课费的课签到时不再写课费，付过钱的课撤销签到时不删课费 修正结束 */
         } else {
             // 对《课费表》当日的课费记录做删除处理
             kn02F002FeeDao.delete(feeBean.getLsnFeeId(), feeBean.getLessonId());

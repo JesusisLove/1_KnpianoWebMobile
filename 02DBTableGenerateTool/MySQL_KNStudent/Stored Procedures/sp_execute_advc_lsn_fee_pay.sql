@@ -14,6 +14,8 @@ CREATE PROCEDURE sp_execute_advc_lsn_fee_pay(
     IN p_lsn_seq_code VARCHAR(20),
     IN p_fee_seq_code VARCHAR(20),
     IN p_pay_seq_code VARCHAR(20),
+    -- 2026-12-23 预支付入账日期：由画面选择（没有填写时，后台程序传当天日期）
+    IN p_pay_date DATE,
     OUT p_result INT
 )
 BEGIN
@@ -125,7 +127,9 @@ BEGIN
         p_subject_price * 4, -- 月计划课程是按月缴费，所以应缴纳4节课的价钱
         p_bank_id,
         v_lsn_month,
-        CURDATE()
+        -- CURDATE()
+        -- 2026-12-23 预支付入账日期：改用画面上选的入账日期
+        p_pay_date
     );
 
     SET v_step_result = IF(ROW_COUNT() > 0, '成功', '插入失败');
@@ -140,7 +144,9 @@ BEGIN
         v_lesson_id,
         v_lsn_fee_id,
         v_lsn_pay_id,
-        CURDATE()
+        -- CURDATE()
+        -- 2026-12-23 预支付入账日期：改用画面上选的入账日期
+        p_pay_date
     );
 
     SET v_step_result = IF(ROW_COUNT() > 0, '成功', '插入失败');

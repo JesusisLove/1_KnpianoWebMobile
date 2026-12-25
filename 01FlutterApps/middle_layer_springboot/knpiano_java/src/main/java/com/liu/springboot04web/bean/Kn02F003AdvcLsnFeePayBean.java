@@ -3,6 +3,7 @@ package com.liu.springboot04web.bean;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import java.time.LocalDate;
 import java.util.Date;
 
 public class Kn02F003AdvcLsnFeePayBean {
@@ -52,6 +53,9 @@ public class Kn02F003AdvcLsnFeePayBean {
     protected float     lsnPay;
     protected String    bankId;
     protected String    bankName;
+    // 2026-12-23 预支付入账日期：画面上选的入账日期（没有填写时为 null）
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    protected LocalDate payDate;
     protected Integer   advcFlg;
     protected Integer   hasMonthly;           // 1=有按月科目, 0=无
     protected Integer   hasPerLsn;            // 1=有按课时科目, 0=无
@@ -197,6 +201,12 @@ public class Kn02F003AdvcLsnFeePayBean {
     }
     public void setMonthlySubjectNames(String monthlySubjectNames) {
         this.monthlySubjectNames = monthlySubjectNames;
+    }
+    public LocalDate getPayDate() {
+        return payDate;
+    }
+    public void setPayDate(LocalDate payDate) {
+        this.payDate = payDate;
     }
     public String getPerLsnSubjectNames() {
         return perLsnSubjectNames;

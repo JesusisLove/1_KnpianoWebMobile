@@ -13,6 +13,8 @@ CREATE PROCEDURE sp_execute_advc_lsn_fee_pay_per_lesson(
     IN p_lsn_seq_code VARCHAR(20),
     IN p_fee_seq_code VARCHAR(20),
     IN p_pay_seq_code VARCHAR(20),
+    -- 2026-12-23 预支付入账日期：由画面选择（没有填写时，后台程序传当天日期）
+    IN p_pay_date DATE,
     IN p_preview_json JSON,
     OUT p_result INT
 )
@@ -183,14 +185,18 @@ BEGIN
             ) VALUES (
                 -- 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：单价改用这节课自己的值（原因见循环开头）
                 -- v_lsn_pay_id, v_lsn_fee_id, p_subject_price, p_bank_id, v_lsn_month, CURDATE()
-                v_lsn_pay_id, v_lsn_fee_id, v_row_price, p_bank_id, v_lsn_month, CURDATE()
+                -- v_lsn_pay_id, v_lsn_fee_id, v_row_price, p_bank_id, v_lsn_month, CURDATE()
+                -- 2026-12-23 预支付入账日期：改用画面上选的入账日期
+                v_lsn_pay_id, v_lsn_fee_id, v_row_price, p_bank_id, v_lsn_month, p_pay_date
             );
 
             -- A-4: 新建advc_pay（仅A模式记录到预支付关联表）
             INSERT INTO t_info_lsn_fee_advc_pay (
                 lesson_id, lsn_fee_id, lsn_pay_id, advance_pay_date
             ) VALUES (
-                v_lesson_id, v_lsn_fee_id, v_lsn_pay_id, CURDATE()
+                -- v_lesson_id, v_lsn_fee_id, v_lsn_pay_id, CURDATE()
+                -- 2026-12-23 预支付入账日期：改用画面上选的入账日期
+                v_lesson_id, v_lsn_fee_id, v_lsn_pay_id, p_pay_date
             );
 
             SET v_step_result = CONCAT('A模式完成 lesson:', v_lesson_id);
@@ -218,7 +224,9 @@ BEGIN
                 -- v_lsn_pay_id, v_lsn_fee_id, p_subject_price, p_bank_id, v_lsn_month, CURDATE()
                 -- 2026-12-17 按课时预支付改善（勾选式）：支付金额改用实际金额（原因：零碎课按整节单价付款会多收钱）
                 -- v_lsn_pay_id, v_lsn_fee_id, v_row_price, p_bank_id, v_lsn_month, CURDATE()
-                v_lsn_pay_id, v_lsn_fee_id, v_row_actual_fee, p_bank_id, v_lsn_month, CURDATE()
+                -- v_lsn_pay_id, v_lsn_fee_id, v_row_actual_fee, p_bank_id, v_lsn_month, CURDATE()
+                -- 2026-12-23 预支付入账日期：改用画面上选的入账日期
+                v_lsn_pay_id, v_lsn_fee_id, v_row_actual_fee, p_bank_id, v_lsn_month, p_pay_date
             );
 
             SET v_step_result = CONCAT('B模式完成 复用lesson:', v_lesson_id);
@@ -237,7 +245,9 @@ BEGIN
                 -- v_lsn_pay_id, v_lsn_fee_id, p_subject_price, p_bank_id, v_lsn_month, CURDATE()
                 -- 2026-12-17 按课时预支付改善（勾选式）：支付金额改用实际金额（原因：零碎课按整节单价付款会多收钱）
                 -- v_lsn_pay_id, v_lsn_fee_id, v_row_price, p_bank_id, v_lsn_month, CURDATE()
-                v_lsn_pay_id, v_lsn_fee_id, v_row_actual_fee, p_bank_id, v_lsn_month, CURDATE()
+                -- v_lsn_pay_id, v_lsn_fee_id, v_row_actual_fee, p_bank_id, v_lsn_month, CURDATE()
+                -- 2026-12-23 预支付入账日期：改用画面上选的入账日期
+                v_lsn_pay_id, v_lsn_fee_id, v_row_actual_fee, p_bank_id, v_lsn_month, p_pay_date
             );
 
             -- C-2: 更新fee的own_flg为已支付（关键步骤！）

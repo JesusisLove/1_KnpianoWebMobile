@@ -393,7 +393,7 @@
                 </form>
 
                 <hr />
-                <b>第二步：选中👆预支付的科目，选择👇要支付的银行名称，执行课费预支付</b>
+                <b>第二步：选中👆预支付的科目，选择👇要支付的银行名称和入账日期，执行课费预支付</b>
                 <hr />
                 <!-- 课费预支付按钮和银行选择 -->
                 <div class="mt-3 payment-controls">
@@ -406,6 +406,15 @@
                                 th:selected="${element.key == (selectedinfo != null ? selectedinfo.bankId : iterStat.index == 0)}">
                             </option>
                         </select>
+                    </div>
+                    <!-- 2026-12-23 预支付入账日期：默认今天，可选去年 1 月 1 日～今天；不填写时后台用当天日期 -->
+                    <div class="form-group d-flex align-items-center mr-3 mb-0">
+                        <label for="payDateInput" class="mr-2 mb-0">入账日期</label>
+                        <input type="date" class="form-control bank-select" id="payDateInput"
+                            th:with="today=${#dates.createNow()}"
+                            th:value="${#dates.format(today, 'yyyy-MM-dd')}"
+                            th:min="${(#dates.year(today) - 1) + '-01-01'}"
+                            th:max="${#dates.format(today, 'yyyy-MM-dd')}">
                     </div>
                     <button type="button" id="prepayButton" class="btn btn-green btn-execute">课费预支付</button>
                 </div>
@@ -539,6 +548,13 @@
                 return;
             }
 
+            // 2026-12-23 预支付入账日期：手工输入了范围外或不完整的日期时不执行（不填写可以执行，后台用当天日期）
+            var payDateInput = document.getElementById('payDateInput');
+            if (!payDateInput.checkValidity()) {
+                KnDialog.alert('入账日期请输入 ' + payDateInput.min + '～' + payDateInput.max + ' 之间的日期。', '输入提示');
+                return;
+            }
+
             document.querySelectorAll('.row-checkbox:checked').forEach(function (checkbox) {
                 var row = checkbox.closest('tr');
                 var dateCell = row.cells[10];
@@ -567,7 +583,7 @@
             });
 
             if (selectedRows.length > 0) {
-                sendDataToServer(selectedRows, bankId);
+                sendDataToServer(selectedRows, bankId, payDateInput.value);
             } else {
                 KnDialog.alert('请选择至少一行数据。', '输入提示');
             }
@@ -578,10 +594,11 @@
             return regex.test(dateString);
         }
 
-        function sendDataToServer(selectedRows, bankId) {
+        function sendDataToServer(selectedRows, bankId, payDate) {
             var dataToSend = selectedRows.map(row => ({
                 ...row,
-                bankId: bankId
+                bankId: bankId,
+                payDate: payDate
             }));
 
             fetch(executeApiUrl, {

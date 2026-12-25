@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.Param;
 import com.liu.springboot04web.bean.Kn02F004AdvcLsnFeePayPerLsnBean;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -43,6 +44,7 @@ public interface Kn02F004AdvcLsnFeePayPerLsnMapper {
         @Param("lsnSeqCode") String lsnSeqCode,
         @Param("feeSeqCode") String feeSeqCode,
         @Param("paySeqCode") String paySeqCode,
+        @Param("payDate") LocalDate payDate,
         @Param("previewJson") String previewJson,
         @Param("paramMap") Map<String, Object> paramMap
     );

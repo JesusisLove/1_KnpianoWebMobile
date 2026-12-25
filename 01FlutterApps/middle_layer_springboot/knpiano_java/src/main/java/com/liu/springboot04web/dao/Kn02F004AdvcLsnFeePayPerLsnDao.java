@@ -10,6 +10,7 @@ import com.liu.springboot04web.constant.KNConstant;
 import com.liu.springboot04web.mapper.Kn02F004AdvcLsnFeePayPerLsnMapper;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -83,6 +84,8 @@ public class Kn02F004AdvcLsnFeePayPerLsnDao {
                 KNConstant.CONSTANT_KN_LSN_SEQ,
                 KNConstant.CONSTANT_KN_LSN_FEE_SEQ,
                 KNConstant.CONSTANT_KN_LSN_PAY_SEQ,
+                // 2026-12-23 预支付入账日期：没有填写时用当天日期
+                bean.getPayDate() != null ? bean.getPayDate() : LocalDate.now(),
                 previewJson,
                 paramMap
             );

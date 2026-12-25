@@ -550,7 +550,7 @@
                 </form>
 
                 <hr />
-                <b>第二步：选择银行名称，执行课费预支付</b>
+                <b>第二步：选择银行名称和入账日期，执行课费预支付</b>
                 <hr />
                 <!-- 课费预支付按钮和银行选择 -->
                 <div class="mt-3 payment-controls">
@@ -563,6 +563,15 @@
                                 th:selected="${element.key == (selectedinfo != null ? selectedinfo.bankId : iterStat.index == 0)}">
                             </option>
                         </select>
+                    </div>
+                    <!-- 2026-12-23 预支付入账日期：默认今天，可选去年 1 月 1 日～今天；不填写时后台用当天日期 -->
+                    <div class="form-group d-flex align-items-center mr-3 mb-0">
+                        <label for="payDateInput" class="mr-2 mb-0">入账日期</label>
+                        <input type="date" class="form-control bank-select" id="payDateInput"
+                            th:with="today=${#dates.createNow()}"
+                            th:value="${#dates.format(today, 'yyyy-MM-dd')}"
+                            th:min="${(#dates.year(today) - 1) + '-01-01'}"
+                            th:max="${#dates.format(today, 'yyyy-MM-dd')}">
                     </div>
                     <!-- 2026-12-17 按课时预支付改善（勾选式）：初始化时不可用，余额 = 0 且剩余预支付课时 = 0 时才可用 -->
                     <button type="button" id="prepayButton" class="btn btn-green btn-execute" disabled>课费预支付</button>
@@ -1046,6 +1055,13 @@
                 return;
             }
 
+            // 2026-12-23 预支付入账日期：手工输入了范围外或不完整的日期时不执行（不填写可以执行，后台用当天日期）
+            var payDateInput = document.getElementById('payDateInput');
+            if (!payDateInput.checkValidity()) {
+                KnDialog.alert('入账日期请输入 ' + payDateInput.min + '～' + payDateInput.max + ' 之间的日期。', '输入提示');
+                return;
+            }
+
             // 从scheduleTable读取所有行的 Preview 数据
             var scheduleTable = document.getElementById('scheduleTable');
             if (!scheduleTable) {
@@ -1107,6 +1123,7 @@
                     // record.subjectPrice = subjectPrice;
                     // record.minutesPerLsn = minutesPerLsn;
                     record.bankId = bankId;
+                    record.payDate = payDateInput.value;
                     record.lessonCount = lessonCount;
                 }
 

@@ -114,6 +114,7 @@ https://mybatis.org/mybatis-3/getting-started.html
             #{lsnSeqCode,               mode=IN, jdbcType=VARCHAR},
             #{feeSeqCode,               mode=IN, jdbcType=VARCHAR},
             #{paySeqCode,               mode=IN, jdbcType=VARCHAR},
+            #{payDate,                  mode=IN, jdbcType=DATE},
             #{paramMap.result,          mode=OUT, jdbcType=INTEGER}
         )}
     </select>
