@@ -24,15 +24,11 @@ import java.util.Map;
 public class Kn02F006EmptyLessonFeeController {
 
     private List<String> knYear = null;
-    private Map<String, Object> backForwordMap;
 
     @Autowired
     Kn02F006EmptyLessonFeeDao kn02F006EmptyLessonFeeDao;
 
     public Kn02F006EmptyLessonFeeController() {
-        // 回传参数设置（画面检索部的查询参数）画面检索条件保持变量
-        backForwordMap = new HashMap<>();
-
         // ⚠️ 特别说明：此页面不使用系统统一的年度管理常量 SystemConstants.SYSTEM_STARTED_YEAR
         // 原因：空课学费功能从2025年启用，且需要向未来扩展（当前年+5年）
         // 其他页面使用 DateUtils.getYearList()（从2024年到当前年）
@@ -56,6 +52,8 @@ public class Kn02F006EmptyLessonFeeController {
         model.addAttribute("infoList", list);
 
         // 设置searchParams，让下拉框默认选中当前年度
+        // 2026-12-27 BUG-20261226-01：每次打开画面都新建一份，不能放在方法外面，否则两个人同时操作时，会显示成别人选的年度
+        Map<String, Object> backForwordMap = new HashMap<>();
         backForwordMap.put("selectedyear", currentYearStr);
         model.addAttribute("searchParams", backForwordMap);
 
@@ -85,6 +83,8 @@ public class Kn02F006EmptyLessonFeeController {
         }
 
         // 回传参数设置（画面检索部的查询参数）
+        // 2026-12-27 BUG-20261226-01：每次检索都新建一份，不能放在方法外面，否则两个人同时操作时，会显示成别人选的年度
+        Map<String, Object> backForwordMap = new HashMap<>();
         backForwordMap.putAll(queryParams);
         model.addAttribute("searchParams", backForwordMap);
 

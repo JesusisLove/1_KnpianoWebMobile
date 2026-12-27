@@ -38,8 +38,6 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
     List<String> knMonth = null;
     // 把要付费的学生信息拿到前台画面，给学生下拉列表框做初期化
     List<Kn02F004AdvcLsnFeePayPerLsnBean> lsnStuList;
-    // 回传参数设置（画面检索部的查询参数）画面检索条件保持变量
-    Map<String, Object> backForwordMap;
 
     @Autowired
     Kn02F004AdvcLsnFeePayPerLsnDao kn02F004Dao;
@@ -51,7 +49,6 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
     Kn03D003StubnkDao kn05S002StubnkDao;
 
     public Kn02F004AdvcLsnFeePayPerLsnController(ComboListInfoService combListInfo) {
-        backForwordMap = new HashMap<>();
         this.knYear = DateUtils.getYearList();
         this.knMonth = combListInfo.getMonths();
     }
@@ -139,6 +136,8 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
         }
 
         // 回传参数设置
+        // 2026-12-27 BUG-20261226-01：每次检索都新建一份，不能放在方法外面，否则两个人同时操作时，会显示成别人选的条件
+        Map<String, Object> backForwordMap = new HashMap<>();
         backForwordMap.putAll(queryParams);
         model.addAttribute("advcPayMap", backForwordMap);
 

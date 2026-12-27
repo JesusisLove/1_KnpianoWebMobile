@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 
 
@@ -29,8 +30,6 @@ import org.springframework.web.bind.annotation.ResponseBody;
 public class Kn05S001LsnFixController {
     private final Kn05S001LsnFixDao knFixLsn001Dao;
     private final ConflictCheckService conflictCheckService;
-
-    private String activeDay;
 
     @Autowired
     public Kn05S001LsnFixController(Kn05S001LsnFixDao knFixLsn001Dao,
@@ -55,7 +54,10 @@ public class Kn05S001LsnFixController {
 
         List<String> resultsTabDays = CommonProcess.sortWeekdays(getResultsTabDays(searchResults));
         model.addAttribute("resultsTabDays", resultsTabDays);
-        model.addAttribute("activeDay", (this.activeDay!=null)? this.activeDay : "Mon");
+        // 2026-12-27 BUG-20261226-01：刚删除完课的人，停在被删除的课的那个星期（由删除处理传过来）；其他情况都停在 Mon
+        if (!model.containsAttribute("activeDay")) {
+            model.addAttribute("activeDay", "Mon");
+        }
 
         return "kn_fixlsn_001/knfixlsn001_list";
     }
@@ -168,9 +170,10 @@ public class Kn05S001LsnFixController {
     public String executeFixedLessonDelete (@PathVariable("stuId") String stuId, 
                                             @PathVariable("subjectId") String subjectId, 
                                             @PathVariable("fixedWeek") String fixedWeek, 
-                                            Model model) {
+                                            RedirectAttributes redirectAttributes) {
         knFixLsn001Dao.deleteByKeys(stuId, subjectId, fixedWeek);
-        this.activeDay = fixedWeek;
+        // 2026-12-27 BUG-20261226-01：星期只传给删除的这个人。原来放在方法外面，别人打开画面也会停在这个星期
+        redirectAttributes.addFlashAttribute("activeDay", fixedWeek);
         return "redirect:/kn_fixlsn_001_all";
     }
 

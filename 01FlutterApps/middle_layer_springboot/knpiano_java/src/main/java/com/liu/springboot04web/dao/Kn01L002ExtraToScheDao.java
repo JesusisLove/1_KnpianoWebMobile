@@ -29,13 +29,8 @@ public class Kn01L002ExtraToScheDao {
     @Autowired
     private Kn01L002LsnMapper kn01L002LsnMapper;
 
-    @Autowired(required = false)
-    private Kn01L002LsnBean knLsn001Bean;
-
     @Autowired
     private Kn02F002FeeMapper knLsnFee001Mapper;
-
-    private TInfoLessonExtraToScheBean tblBean = new TInfoLessonExtraToScheBean();
 
 
     // 手机前端，取得在课学生一览用的加课学生名单
@@ -77,6 +72,10 @@ public class Kn01L002ExtraToScheDao {
     /* 采用事务处理机制 */
     @Transactional
     public void executeExtraToSche(Kn01L002ExtraToScheBean kn01L002ExtraToScheBean) {
+        // 2026-12-27 BUG-20261226-01：每换一节课都新建一份，不能放在方法外面。
+        // 原来放在方法外面，所有人共用同一份，上一节课的「无意义理由」会残留，被写进下一节课。
+        TInfoLessonExtraToScheBean tblBean = new TInfoLessonExtraToScheBean();
+
         // 从画面传过来的lessonId退避到变量中
         String lessonId = kn01L002ExtraToScheBean.getLessonId();
 
@@ -86,7 +85,7 @@ public class Kn01L002ExtraToScheDao {
         float lsnFee = feeBean.getLsnFee();
 
         // ②更新课程表的加课换正课日期(extra_to_dur_date)，更新条件：lesson_id
-        knLsn001Bean = new Kn01L002LsnBean();
+        Kn01L002LsnBean knLsn001Bean = new Kn01L002LsnBean();
         knLsn001Bean.setLessonId(lessonId);
         knLsn001Bean.setExtraToDurDate(kn01L002ExtraToScheBean.getExtraToDurDate());
         kn01L002LsnMapper.updateInfo(knLsn001Bean);
@@ -224,7 +223,6 @@ public class Kn01L002ExtraToScheDao {
     @Transactional
     public void batchExecuteExtraToSche(List<Kn01L002ExtraToScheBean> beanList) {
         for (Kn01L002ExtraToScheBean bean : beanList) {
-            tblBean = new TInfoLessonExtraToScheBean(); // 每次执行前重置，防止上一次数据残留
             executeExtraToSche(bean);
         }
     }

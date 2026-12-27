@@ -24,8 +24,6 @@ import java.util.stream.Collectors;
 public class Kn02F002FeeController{
     final List<String> knYear; 
     final List<String> knMonth;
-    // 把要付费的学生信息拿到前台画面，给学生下拉列表框做初期化
-    Collection<Kn02F002FeeBean> lsnFeeStuList;
 
     @Autowired
     Kn02F002FeeDao knLsnFee001Dao;
@@ -37,7 +35,6 @@ public class Kn02F002FeeController{
 
         // 初期化月份下拉列表框
         this.knMonth = combListInfo.getMonths();
-        this.lsnFeeStuList = null;
     }
 
     // 【课程费用管理】ボタンをクリックして，全ての情報を表示すること
@@ -52,7 +49,6 @@ public class Kn02F002FeeController{
         
         // 课费一览取得
         Collection<Kn02F002FeeBean> collection = knLsnFee001Dao.getInfoList(year);
-        this.lsnFeeStuList = collection;
         model.addAttribute("infoList",collection);
 
         // 用学生名，在前端页面分Tab页
@@ -61,7 +57,7 @@ public class Kn02F002FeeController{
 
         /* 初始化画面检索部 */
         // 把要付费的学生信息拿到前台画面，给学生下拉列表框做初期化
-        model.addAttribute("lsnfeestuList", lsnFeeStuList);
+        model.addAttribute("lsnfeestuList", collection);
 
         // 年度下拉列表框初期化前台页面
         int currentYear = Year.now().getValue();
@@ -84,7 +80,8 @@ public class Kn02F002FeeController{
         String lsnYear = (String) queryParams.get("selectedyear");
 
         // 🔧 2026-01-08 修复：根据用户选择的年度重新查询学生列表，确保年度联动正确
-        lsnFeeStuList = knLsnFee001Dao.getInfoList(lsnYear);
+        // 2026-12-27 BUG-20261226-01：学生名单每次检索都新建一份，不能放在方法外面，否则两个人同时检索时，会显示成别人查的年度的名单
+        Collection<Kn02F002FeeBean> lsnFeeStuList = knLsnFee001Dao.getInfoList(lsnYear);
 
         // 把画面传来的年和月拼接成yyyy-mm的
         Map<String, Object> params = new HashMap<>();
