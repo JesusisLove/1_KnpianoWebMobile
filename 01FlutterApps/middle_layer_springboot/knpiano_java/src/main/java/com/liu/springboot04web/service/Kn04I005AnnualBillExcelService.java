@@ -46,7 +46,7 @@ public class Kn04I005AnnualBillExcelService {
     private static final int[] PARENT_WIDTHS = {9, 28, 14, 16, 18};
     private static final String[] TEACHER_HEADERS = {"月份", "上课日期（签到）", "原计划日期", "课程种别", "节数",
                                                      "单价", "支付金额", "支付日期", "入账银行", "备注"};
-    private static final int[] TEACHER_WIDTHS = {9, 28, 22, 12, 8, 10, 13, 14, 18, 28};
+    private static final int[] TEACHER_WIDTHS = {9, 28, 22, 12, 8, 10, 13, 14, 18, 36};
 
     private static final int HEADER_ROW = 3;        // 表头所在行（从0开始）
     private static final String RED = "C00000";
@@ -207,7 +207,11 @@ public class Kn04I005AnnualBillExcelService {
                 text(row, 3, type, body());
                 number(row, 4, b.getLsnCount().setScale(2, RoundingMode.HALF_UP), "General", body());
                 money(row, 5, b.getSubjectPrice(), right());
-                text(row, 9, remark(b), left());
+                String remark = remark(b);
+                text(row, 9, remark, left());
+                if (remark.length() > 26) {
+                    row.setHeightInPoints(36);      // 备注一行写不下（调课＋坏账理由等），留出两行的高度
+                }
             } else {
                 text(row, 2, isPiece ? type + "\n" + fmt(b.getLsnCount()) + " 节" : type, body());
                 if (isPiece) {
@@ -370,7 +374,7 @@ public class Kn04I005AnnualBillExcelService {
             if (b.getExtraToScheFlg() == 1) {
                 parts.add("加课换正课");
             } else if (b.getLsnAdjustedDate() != null) {
-                parts.add("调课");
+                parts.add("调课From " + dateText(b.getSchedualDate()));
             }
             if (b.getBadDebtFlg() == 1 && b.getBadDebtMemo() != null && !b.getBadDebtMemo().isEmpty()) {
                 parts.add("坏账理由：" + b.getBadDebtMemo());
