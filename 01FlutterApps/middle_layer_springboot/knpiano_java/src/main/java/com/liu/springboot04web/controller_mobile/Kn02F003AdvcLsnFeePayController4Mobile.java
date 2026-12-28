@@ -94,7 +94,13 @@ public class Kn02F003AdvcLsnFeePayController4Mobile {
             // 确认是否重复预支付
             if (!hasPaid(bean)) {
                 // 对每个bean进行处理
-                kn02F003LsnFeeAdvcPayDao.executeAdvcLsnFeePay(bean);
+                // 2026-12-28 BUG-20261228-01：检查执行结果（0=成功，0以外=失败）。原来不看结果，付款没有保存，画面也显示成功
+                int result = kn02F003LsnFeeAdvcPayDao.executeAdvcLsnFeePay(bean);
+                if (result != 0) {
+                    // 手机端收到 200 以外的状态时，用错误提示框显示这句话
+                    return ResponseEntity.status(500).body(
+                            stuName + "的" + yearMonth + "的" + bean.getSubjectName() + "预支付失败，付款没有保存，请重试。");
+                }
             } else {
                 // 表示因为有签到了的课程，该星期所有排课撤销不可
                 String errorMessage = bean.getStuName() + "的" + yearMonth + "的预支付课费已经支付了，不能再重复支付。";

@@ -117,7 +117,12 @@ public class Kn02F004AdvcLsnFeePayPerLsnController4Mobile {
 
             // 调用 SP 执行按课时预支付（直接按 Preview 结果执行）
             Kn02F004AdvcLsnFeePayPerLsnBean bean = beans.get(0);
-            kn02F004Dao.executeAdvcLsnFeePayPerLesson(bean, previewJson);
+            // 2026-12-28 BUG-20261228-01：检查执行结果（0=成功，0以外=失败）。原来不看结果，付款没有保存，画面也显示成功
+            int result = kn02F004Dao.executeAdvcLsnFeePayPerLesson(bean, previewJson);
+            if (result != 0) {
+                // 手机端收到 200 以外的状态时，用错误提示框显示这句话
+                return ResponseEntity.status(500).body(stuName + "的课费按课时预支付失败，付款没有保存，请重试。");
+            }
 
             // String successMessage = stuName + "的课费按课时预支付成功。";
             /* 2026-11-16 BUG-20261116 按课时预支付每节课按自己的排课日期所在的档案钢琴级别价格区间取子科目和单价：N 节课跨了档案钢琴级别价格区间时，附上结果报告（含理由） */

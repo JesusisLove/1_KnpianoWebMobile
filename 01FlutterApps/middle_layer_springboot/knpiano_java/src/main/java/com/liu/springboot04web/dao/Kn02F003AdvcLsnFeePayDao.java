@@ -59,6 +59,7 @@ public class Kn02F003AdvcLsnFeePayDao {
         kn02F003LsnFeeAdvcPayMapper.updateInfo(bean);
     }
 
+    // 返回执行结果 (0=成功, 0以外=失败)，调用的地方必须检查
     public Integer executeAdvcLsnFeePay(Kn02F003AdvcLsnFeePayBean bean) {
         SqlSession session = sqlSessionFactory.openSession();
         try {

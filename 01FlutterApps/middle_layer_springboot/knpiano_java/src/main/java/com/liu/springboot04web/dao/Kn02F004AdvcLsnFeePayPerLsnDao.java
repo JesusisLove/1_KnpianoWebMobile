@@ -63,7 +63,7 @@ public class Kn02F004AdvcLsnFeePayPerLsnDao {
      * 执行按课时预支付处理
      * @param bean 包含学生、科目、银行等基本信息
      * @param previewJson Preview SP 返回的结果 JSON 字符串
-     * @return 执行结果 (1=成功, 0=失败)
+     * @return 执行结果 (0=成功, 0以外=失败)
      */
     public Integer executeAdvcLsnFeePayPerLesson(Kn02F004AdvcLsnFeePayPerLsnBean bean, String previewJson) {
         SqlSession session = sqlSessionFactory.openSession();

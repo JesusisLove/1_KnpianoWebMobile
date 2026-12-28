@@ -16,6 +16,7 @@ CREATE PROCEDURE sp_execute_advc_lsn_fee_pay_per_lesson(
     -- 2026-12-23 预支付入账日期：由画面选择（没有填写时，后台程序传当天日期）
     IN p_pay_date DATE,
     IN p_preview_json JSON,
+    -- 2026-12-28 BUG-20261228-01：执行结果改为 0=成功，0 以外=失败（原来是 1=成功，0=失败）
     OUT p_result INT
 )
 BEGIN
@@ -78,7 +79,7 @@ BEGIN
         GET DIAGNOSTICS CONDITION 1
             v_error_message = MESSAGE_TEXT;
 
-        SET p_result = 0;
+        SET p_result = 1; -- 失败
         ROLLBACK;
 
         INSERT INTO t_sp_execution_log (procedure_name, procedure_alias_name, step_name, result)
@@ -273,7 +274,7 @@ BEGIN
     END WHILE;
 
     COMMIT;
-    SET p_result = 1;
+    SET p_result = 0; -- 成功
 
     SET v_current_step = '存储过程完成';
     INSERT INTO t_sp_execution_log (procedure_name, procedure_alias_name, step_name, result)

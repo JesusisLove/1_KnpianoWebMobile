@@ -122,7 +122,13 @@ public class Kn02F003AdvcLsnFeePayController {
         for (Kn02F003AdvcLsnFeePayBean bean : beans) {
             if (!hasPaid(bean)) {
                 // 对每个bean进行处理
-                kn02F003LsnFeeAdvcPayDao.executeAdvcLsnFeePay(bean);
+                // 2026-12-28 BUG-20261228-01：检查执行结果（0=成功，0以外=失败）。原来不看结果，付款没有保存，画面也显示成功
+                int result = kn02F003LsnFeeAdvcPayDao.executeAdvcLsnFeePay(bean);
+                if (result != 0) {
+                    redirectAttributes.addFlashAttribute("errorMessage",
+                            stuName + "的" + yearMonth + "的" + bean.getSubjectName() + "预支付失败，付款没有保存，请重试。");
+                    return "redirect:/kn_advc_pay_lsn";
+                }
 
             } else {
                 // 如果有重复，则返回更新不可消息
