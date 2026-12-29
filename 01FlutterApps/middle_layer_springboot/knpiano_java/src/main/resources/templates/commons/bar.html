@@ -9,6 +9,7 @@
 <body>
     <!--topbar-->
     <nav class="navbar navbar-dark sticky-top bg-dark flex-md-nowrap p-0 shadow" th:fragment="topbar">
+        <th:block th:replace="~{commons/env :: mark}"></th:block>
         <!-- 2020/07/30 学习 thymeleaf 公共片段的抽取和引用：在此抽取片段 -->
         <a class="navbar-brand col-md-3 col-lg-2 mr-0 px-3" href="#">[[${session.loginUser}]]</a>
         <button class="navbar-toggler position-absolute d-md-none collapsed" type="button" data-toggle="collapse"
