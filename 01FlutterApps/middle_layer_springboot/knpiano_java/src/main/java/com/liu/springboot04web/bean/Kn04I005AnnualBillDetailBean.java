@@ -26,6 +26,9 @@ public class Kn04I005AnnualBillDetailBean implements KnPianoBean {
     private String payDate;                 // 支付日期 yyyy/MM/dd
     private String bankName;                // 入账银行
     private String badDebtMemo;             // 坏账理由
+    private int absentFlg;                  // 1：没来上的课（只有给家长的版本使用）
+    private String lsnMemo;                 // 老师在课程表里写的备注（只有没来上的课才取）
+    private String piecesScanqrDates;       // 零碎课拼整课：原来各节零碎课的签到日期 yyyy-MM-dd，用「,」连接；不是拼成的课为空
 
     public String getStuName() {
         return stuName;
@@ -201,5 +204,29 @@ public class Kn04I005AnnualBillDetailBean implements KnPianoBean {
 
     public void setBadDebtMemo(String badDebtMemo) {
         this.badDebtMemo = badDebtMemo;
+    }
+
+    public int getAbsentFlg() {
+        return absentFlg;
+    }
+
+    public void setAbsentFlg(int absentFlg) {
+        this.absentFlg = absentFlg;
+    }
+
+    public String getLsnMemo() {
+        return lsnMemo;
+    }
+
+    public void setLsnMemo(String lsnMemo) {
+        this.lsnMemo = lsnMemo;
+    }
+
+    public String getPiecesScanqrDates() {
+        return piecesScanqrDates;
+    }
+
+    public void setPiecesScanqrDates(String piecesScanqrDates) {
+        this.piecesScanqrDates = piecesScanqrDates;
     }
 }

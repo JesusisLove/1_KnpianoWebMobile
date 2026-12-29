@@ -61,7 +61,8 @@
     <!-- 导出Excel：一个学生该年度的每节课一行
          抽出范围 = 上面两条SQL的范围合起来（已签到的课、空月课费、已付未签到的课），课时数和画面一致。
          支付表先按 lsn_fee_id 汇总再关联，避免一节课变成多行。
-         加课换正课的坏账理由写在换课前的课费记录里，所以按 lesson_id 取。 -->
+         加课换正课的坏账理由写在换课前的课费记录里，所以按 lesson_id 取。
+         零碎课拼成整课后，原来的零碎课被逻辑删除（del_flg=1），所以签到日期直接从课程表取。 -->
     <select id="getLsnDetailList" resultType="com.liu.springboot04web.bean.Kn04I005AnnualBillDetailBean">
         SELECT
             f.stu_name,
@@ -88,7 +89,11 @@
             (SELECT MAX(m.memo)
                FROM t_info_lesson_fee m
               WHERE m.lesson_id = f.lesson_id
-                AND m.bad_debt_flg = 1)                               AS bad_debt_memo
+                AND m.bad_debt_flg = 1)                               AS bad_debt_memo,
+            (SELECT GROUP_CONCAT(DATE_FORMAT(o.scanqr_date, '%Y-%m-%d') ORDER BY o.scanqr_date)
+               FROM t_info_lesson_pieces_extra_to_sche pic
+              INNER JOIN t_info_lesson o ON o.lesson_id = pic.old_lesson_id
+              WHERE pic.lesson_id = f.lesson_id)                      AS pieces_scanqr_dates
         FROM v_info_lesson_fee_connect_lsn_and_extraToScheDataCorrect f
         LEFT JOIN v_info_lesson_and_extraToScheDataCorrect l
                ON l.lesson_id = f.lesson_id
@@ -107,6 +112,41 @@
                OR f.own_flg = 1)              -- 已付未签到
         ORDER BY f.subject_id, lsn_mon,
                  CASE WHEN f.lesson_type = 1 THEN 0 ELSE 1 END,       -- 同一个月先排月计划课
-                 COALESCE(l.scanqr_date, l.lsn_adjusted_date, l.schedual_date)
+                 CASE WHEN f.extra2sche_flg = 1 THEN l.schedual_date          -- 加课换正课用换成正课的日期
+                      ELSE COALESCE(l.scanqr_date, l.lsn_adjusted_date, l.schedual_date) END
+    </select>
+
+    <!-- 导出Excel（给家长）：一个学生该年度没来上的课，每节课一行
+         没来上的课 = 上课日期（调过课的用调课日期）已经过了，签到日期还是空的。
+         已付未签到的课在 getLsnDetailList 里已经有了，这里要去掉，避免重复。
+         月份用原来的排课日期，和课费月份的归属方法相同。 -->
+    <select id="getAbsentLsnList" resultType="com.liu.springboot04web.bean.Kn04I005AnnualBillDetailBean">
+        SELECT
+            l.stu_name,
+            l.subject_id,
+            l.subject_name,
+            d.pay_style,
+            MONTH(l.schedual_date)                                    AS lsn_mon,
+            l.lesson_type,
+            1                                                         AS absent_flg,
+            DATE_FORMAT(l.schedual_date, '%Y-%m-%d %H:%i')            AS schedual_date,
+            DATE_FORMAT(l.lsn_adjusted_date, '%Y-%m-%d %H:%i')        AS lsn_adjusted_date,
+            t.memo                                                    AS lsn_memo
+        FROM v_info_lesson_and_extraToScheDataCorrect l
+        INNER JOIN t_info_lesson t
+                ON t.lesson_id = l.lesson_id
+        INNER JOIN v_latest_subject_info_from_student_document d
+                ON d.stu_id = l.stu_id
+               AND d.subject_id = l.subject_id
+        WHERE l.stu_id = #{stuId}
+          AND YEAR(l.schedual_date) = #{year}
+          AND l.scanqr_date IS NULL
+          AND DATE(COALESCE(l.lsn_adjusted_date, l.schedual_date)) &lt; #{today}
+          AND NOT EXISTS (SELECT 1
+                            FROM t_info_lesson_fee fee
+                           WHERE fee.lesson_id = l.lesson_id
+                             AND fee.own_flg = 1
+                             AND fee.del_flg = 0)
+        ORDER BY l.subject_id, COALESCE(l.lsn_adjusted_date, l.schedual_date)
     </select>
 </mapper>

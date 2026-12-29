@@ -8,6 +8,7 @@ import java.text.DecimalFormat;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,20 +37,30 @@ import com.liu.springboot04web.dao.Kn04I005AnnualBillDao;
 /**
  * [年度账单明细] 2026-12-28
  * 把一个学生一个年度的课和付款导出成Excel。一个科目一张工作表，每节课一行，按月份分组。
- * 有两个版本：给家长、核对账目（老师用）。
+ * 有两个版本：给家长、核对账目（老师用）。布局相同，只是给家长的没有入账银行，坏账写成未支付，另外还列出没来上的课。
  * 业务规则见：4_KNPianoDoc/2_KnPiano/1_设计文档/4_综合管理/年度账单明细功能/ 概要设计2.9、详细设计第11章
  */
 @Service
 public class Kn04I005AnnualBillExcelService {
 
-    private static final String[] PARENT_HEADERS = {"月份", "上课日期（签到）", "课程种别", "支付金额", "支付日期"};
-    private static final int[] PARENT_WIDTHS = {9, 28, 14, 16, 18};
+    private static final String[] PARENT_HEADERS = {"月份", "上课日期（签到）", "原计划日期", "课程种别", "节数",
+                                                    "单价", "支付金额", "支付日期", "备注"};
+    private static final int[] PARENT_WIDTHS = {9, 31, 26, 12, 8, 10, 13, 14, 36};
     private static final String[] TEACHER_HEADERS = {"月份", "上课日期（签到）", "原计划日期", "课程种别", "节数",
                                                      "单价", "支付金额", "支付日期", "入账银行", "备注"};
-    private static final int[] TEACHER_WIDTHS = {9, 28, 22, 12, 8, 10, 13, 14, 18, 36};
+    private static final int[] TEACHER_WIDTHS = {9, 28, 26, 12, 8, 10, 13, 14, 18, 36};
 
     private static final int HEADER_ROW = 3;        // 表头所在行（从0开始）
+    private static final int AMOUNT_COL = 6;        // 支付金额列，右边一列是支付日期
+    private static final String BLACK = "000000";
     private static final String RED = "C00000";
+    // 每节课的字体颜色，和Web端「课程信息管理」的排课明细（tab_lsn_by_stu.html）相同；零碎课拼整课的暗蓝色是导出专用
+    private static final String BLUE = "2196F3";     // 月计划
+    private static final String PINK = "FF69B4";     // 月加课、零碎课
+    private static final String GREEN = "4CAF50";    // 课时支付
+    private static final String BROWN = "8B4513";    // 加课换正课（粗体）
+    private static final String NAVY = "1F3A7A";     // 零碎课拼整课换正课（粗体）
+    private static final String GRAY = "808080";     // 没来上的课
 
     @Autowired
     private Kn04I005AnnualBillDao dao;
@@ -70,22 +81,24 @@ public class Kn04I005AnnualBillExcelService {
         BigDecimal paid = BigDecimal.ZERO;
         BigDecimal unpaid = BigDecimal.ZERO;
         BigDecimal badDebt = BigDecimal.ZERO;
-        BigDecimal count = BigDecimal.ZERO;                          // 已上课的节数
-        BigDecimal notYet = BigDecimal.ZERO;                         // 已付未上课的节数
-        Map<String, BigDecimal> countByType = new LinkedHashMap<>(); // 已上课的节数（按课程种别）
+        BigDecimal count = BigDecimal.ZERO;         // 节数（包含已付未上课的）
 
         void add(Sum s) {
             paid = paid.add(s.paid);
             unpaid = unpaid.add(s.unpaid);
             badDebt = badDebt.add(s.badDebt);
             count = count.add(s.count);
-            notYet = notYet.add(s.notYet);
-            s.countByType.forEach((k, v) -> countByType.merge(k, v, BigDecimal::add));
         }
     }
 
     public ExcelFile export(String year, String stuId, boolean forTeacher) throws IOException {
         List<Kn04I005AnnualBillDetailBean> list = dao.getLsnDetailList(year, stuId);
+        if (!forTeacher) {
+            // 没来上的课，放在同一个科目、同一个月的最后（排序不会打乱原来的先后）
+            list.addAll(dao.getAbsentLsnList(year, stuId, LocalDate.now().toString()));
+            list.sort(Comparator.comparing(Kn04I005AnnualBillDetailBean::getSubjectId)
+                    .thenComparing(Kn04I005AnnualBillDetailBean::getLsnMon));
+        }
         String stuName = list.isEmpty() ? stuId : list.get(0).getStuName();
 
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -121,8 +134,8 @@ public class Kn04I005AnnualBillExcelService {
         private final boolean forTeacher;
         private final boolean monthly;      // true：按月支付
         private final int colCount;
-        private final int amountCol;        // 支付金额列，右边一列是支付日期
         private final Map<String, XSSFCellStyle> styles = new LinkedHashMap<>();
+        private final Map<String, Sum> kindSums = new LinkedHashMap<>();    // 按课程种别的合计（按月支付的科目用）
         private int rowNo = HEADER_ROW + 1;
 
         SheetWriter(XSSFWorkbook wb, String year, List<Kn04I005AnnualBillDetailBean> lsnList, boolean forTeacher) {
@@ -130,9 +143,10 @@ public class Kn04I005AnnualBillExcelService {
             this.year = year;
             this.lsnList = lsnList;
             this.forTeacher = forTeacher;
-            this.monthly = lsnList.get(0).getPayStyle() == 1;
+            // 缴费方式以有课费的课为准，整年都没来上课的科目才用没来上的课的
+            this.monthly = lsnList.stream().filter(b -> b.getAbsentFlg() == 0).findFirst()
+                    .orElse(lsnList.get(0)).getPayStyle() == 1;
             this.colCount = forTeacher ? TEACHER_HEADERS.length : PARENT_HEADERS.length;
-            this.amountCol = forTeacher ? 6 : 3;
             this.sheet = wb.createSheet(WorkbookUtil.createSafeSheetName(lsnList.get(0).getSubjectName()));
         }
 
@@ -143,7 +157,14 @@ public class Kn04I005AnnualBillExcelService {
                     : groupBy(lsnList, Kn04I005AnnualBillDetailBean::getLsnMon).values()) {
                 total.add(writeMonth(month));
             }
-            writeTotal(total);
+            if (monthly) {
+                for (String kind : new String[]{"月计划", "月加课", "零碎课"}) {
+                    if (kindSums.containsKey(kind)) {
+                        writeSumRow(kind + "合计", kindSums.get(kind), "EDEDED", "月计划".equals(kind) ? BLUE : PINK);
+                    }
+                }
+            }
+            writeSumRow(monthly ? "总合计" : "合计", total, "D9D9D9", BLACK);
             writeTitle(total);
             setPrint();
         }
@@ -174,22 +195,26 @@ public class Kn04I005AnnualBillExcelService {
                 text(sheet.getRow(r), 0, r == firstRow ? monthName : "", monthStyle());
             }
             merge(firstRow, rowNo - 1, 0, 0);
-            if (forTeacher) {
-                writeSumRow(monthName + "小计", sum, "F2F2F2");
-            }
+            writeSumRow(monthName + "小计", sum, "F2F2F2", BLACK);
             return sum;
         }
 
-        private void writeFee(List<Kn04I005AnnualBillDetailBean> fee, Sum sum) {
+        private void writeFee(List<Kn04I005AnnualBillDetailBean> fee, Sum monthSum) {
             int firstRow = rowNo;
+            Sum sum = new Sum();
             for (Kn04I005AnnualBillDetailBean b : fee) {
                 writeLsn(b, sum);
             }
+            if (fee.get(0).getAbsentFlg() == 1) {
+                return;     // 没来上的课没有课费
+            }
             writePayment(fee, sheet.getRow(firstRow), sum);
-            merge(firstRow, rowNo - 1, amountCol, amountCol);
-            merge(firstRow, rowNo - 1, amountCol + 1, amountCol + 1);
+            monthSum.add(sum);
+            kindSums.computeIfAbsent(kindName(fee.get(0)), k -> new Sum()).add(sum);
+            merge(firstRow, rowNo - 1, AMOUNT_COL, AMOUNT_COL);
+            merge(firstRow, rowNo - 1, AMOUNT_COL + 1, AMOUNT_COL + 1);
             if (forTeacher) {
-                merge(firstRow, rowNo - 1, amountCol + 2, amountCol + 2);
+                merge(firstRow, rowNo - 1, AMOUNT_COL + 2, AMOUNT_COL + 2);
             }
         }
 
@@ -197,33 +222,24 @@ public class Kn04I005AnnualBillExcelService {
             XSSFRow row = sheet.createRow(rowNo++);
             row.setHeightInPoints(20);
             for (int c = 0; c < colCount; c++) {
-                text(row, c, "", body());
+                text(row, c, "", body(BLACK));
             }
-            String type = typeName(b.getLessonType());
-            boolean isPiece = b.getEmptyMonthFlg() == 0 && b.getLsnCount().compareTo(BigDecimal.ONE) < 0;
-            text(row, 1, lsnDate(b), body());
-            if (forTeacher) {
-                text(row, 2, originalDate(b), body());
-                text(row, 3, type, body());
-                number(row, 4, b.getLsnCount().setScale(2, RoundingMode.HALF_UP), "General", body());
-                money(row, 5, b.getSubjectPrice(), right());
-                String remark = remark(b);
-                text(row, 9, remark, left());
-                if (remark.length() > 26) {
-                    row.setHeightInPoints(36);      // 备注一行写不下（调课＋坏账理由等），留出两行的高度
-                }
+            String color = fontColor(b);
+            text(row, 1, lsnDate(b), body(color));
+            text(row, 2, originalDate(b), body(color));
+            text(row, 3, kindName(b), body(color));
+            if (b.getAbsentFlg() == 1) {
+                number(row, 4, BigDecimal.ZERO, "General", body(color));
             } else {
-                text(row, 2, isPiece ? type + "\n" + fmt(b.getLsnCount()) + " 节" : type, body());
-                if (isPiece) {
-                    row.setHeightInPoints(32);
-                }
-            }
-
-            if (b.getEmptyMonthFlg() == 0 && b.getScanqrDate() == null) {
-                sum.notYet = sum.notYet.add(b.getLsnCount());
-            } else {
+                number(row, 4, b.getLsnCount().setScale(2, RoundingMode.HALF_UP), "General", body(color));
+                money(row, 5, b.getSubjectPrice(), right(color));
                 sum.count = sum.count.add(b.getLsnCount());
-                sum.countByType.merge(type, b.getLsnCount(), BigDecimal::add);
+            }
+            String remark = remark(b);
+            text(row, colCount - 1, remark, left(color));
+            int lines = lineCount(remark);
+            if (lines > 1) {
+                row.setHeightInPoints(18 * lines);      // 备注一行写不下时，按行数留出高度
             }
         }
 
@@ -233,20 +249,21 @@ public class Kn04I005AnnualBillExcelService {
             BigDecimal due = dueAmount(fee);
             if (first.getBadDebtFlg() == 1) {
                 sum.badDebt = sum.badDebt.add(due);
-                money(row, amountCol, due, redRight());
-                text(row, amountCol + 1, forTeacher ? "坏账" : "未支付", red());
+                money(row, AMOUNT_COL, due, redRight());
+                text(row, AMOUNT_COL + 1, forTeacher ? "坏账" : "未支付", red());
             } else if (first.getOwnFlg() == 1) {
                 BigDecimal paid = first.getLsnPay() == null ? due : first.getLsnPay();
                 sum.paid = sum.paid.add(paid);
-                money(row, amountCol, paid, right());
-                text(row, amountCol + 1, first.getPayDate(), body());
+                String color = typeColor(first.getLessonType());
+                money(row, AMOUNT_COL, paid, right(color));
+                text(row, AMOUNT_COL + 1, first.getPayDate(), body(color));
                 if (forTeacher) {
-                    text(row, amountCol + 2, first.getBankName(), body());
+                    text(row, AMOUNT_COL + 2, first.getBankName(), body(color));
                 }
             } else {
                 sum.unpaid = sum.unpaid.add(due);
-                money(row, amountCol, due, redRight());
-                text(row, amountCol + 1, "未支付", red());
+                money(row, AMOUNT_COL, due, redRight());
+                text(row, AMOUNT_COL + 1, "未支付", red());
             }
         }
 
@@ -262,40 +279,22 @@ public class Kn04I005AnnualBillExcelService {
             return price.multiply(new BigDecimal(4));
         }
 
-        // 每月小计、合计（老师用）：节数、已支付金额，右边写未支付和坏账
-        private void writeSumRow(String label, Sum sum, String bg) {
+        // 每月小计、合计：节数、已支付金额，右边写未支付和坏账
+        private void writeSumRow(String label, Sum sum, String bg, String color) {
             XSSFRow row = sheet.createRow(rowNo++);
             row.setHeightInPoints(20);
-            XSSFCellStyle base = style("sum" + bg, bg, "000000", true, HorizontalAlignment.CENTER);
-            XSSFCellStyle num = style("sumR" + bg, bg, "000000", true, HorizontalAlignment.RIGHT);
+            XSSFCellStyle base = style("sum" + bg + color, bg, color, true, HorizontalAlignment.CENTER);
+            XSSFCellStyle num = style("sumR" + bg + color, bg, color, true, HorizontalAlignment.RIGHT);
             XSSFCellStyle red = style("sumRed" + bg, bg, RED, true, HorizontalAlignment.LEFT);
             for (int c = 0; c < colCount; c++) {
                 text(row, c, "", base);
             }
             text(row, 0, label, base);
             merge(row.getRowNum(), row.getRowNum(), 0, 3);
-            number(row, 4, sum.count.add(sum.notYet).setScale(2, RoundingMode.HALF_UP), "General", base);
-            money(row, amountCol, sum.paid, num);
-            text(row, amountCol + 1, unpaidText(sum), red);
-            merge(row.getRowNum(), row.getRowNum(), amountCol + 1, colCount - 1);
-        }
-
-        private void writeTotal(Sum total) {
-            String bg = "D9D9D9";
-            if (forTeacher) {
-                writeSumRow("合计", total, bg);
-                return;
-            }
-            XSSFRow row = sheet.createRow(rowNo++);
-            row.setHeightInPoints(24);
-            XSSFCellStyle base = style("sum" + bg, bg, "000000", true, HorizontalAlignment.CENTER);
-            for (int c = 0; c < colCount; c++) {
-                text(row, c, "", base);
-            }
-            text(row, 0, "合计　" + countText(total), base);
-            merge(row.getRowNum(), row.getRowNum(), 0, amountCol - 1);
-            money(row, amountCol, total.paid, style("sumR" + bg, bg, "000000", true, HorizontalAlignment.RIGHT));
-            text(row, amountCol + 1, unpaidText(total), style("sumRed" + bg, bg, RED, true, HorizontalAlignment.CENTER));
+            number(row, 4, sum.count.setScale(2, RoundingMode.HALF_UP), "General", base);
+            money(row, AMOUNT_COL, sum.paid, num);
+            text(row, AMOUNT_COL + 1, unpaidText(sum), red);
+            merge(row.getRowNum(), row.getRowNum(), AMOUNT_COL + 1, colCount - 1);
         }
 
         // 最上面两行：标题、导出日期；学生、科目、已支付和未支付总额
@@ -334,32 +333,48 @@ public class Kn04I005AnnualBillExcelService {
             return String.join("　", parts);
         }
 
-        private String countText(Sum sum) {
-            List<String> parts = new ArrayList<>();
-            sum.countByType.forEach((type, cnt) -> parts.add(type + " " + fmt(cnt) + " 节"));
-            if (sum.notYet.signum() > 0) {
-                parts.add("未上课 " + fmt(sum.notYet) + " 节");
+        // 没来上的课、加课换正课、零碎课拼整课有自己的颜色，其他按课程种别（未支付、坏账另外用红色字）
+        private String fontColor(Kn04I005AnnualBillDetailBean b) {
+            if (b.getAbsentFlg() == 1) {
+                return GRAY;
             }
-            return String.join("　", parts);
+            if (b.getPiecesScanqrDates() != null) {
+                return NAVY;
+            }
+            return b.getExtraToScheFlg() == 1 ? BROWN : typeColor(b.getLessonType());
         }
 
-        private String typeName(int lessonType) {
+        private String typeColor(int lessonType) {
             switch (lessonType) {
+                case 1:  return BLUE;
+                case 2:  return PINK;
+                default: return GREEN;
+            }
+        }
+
+        // 课程种别。不足一节的加课叫零碎课，和年度账单明细画面的分法相同
+        private String kindName(Kn04I005AnnualBillDetailBean b) {
+            switch (b.getLessonType()) {
                 case 1:  return "月计划";
-                case 2:  return "月加课";
+                case 2:  return b.getAbsentFlg() == 0 && b.getLsnCount().compareTo(BigDecimal.ONE) < 0 ? "零碎课" : "月加课";
                 default: return "课时支付";
             }
         }
 
         // 签到日期就是实际上课日期；还没签到的写计划日期，并注明未上课
+        // 加课换正课写换成正课的日期，和手机端的「现正课」相同（没有选时间的只写日期）。原来加课的签到日期写在备注里
         private String lsnDate(Kn04I005AnnualBillDetailBean b) {
             if (b.getEmptyMonthFlg() == 1) {
                 return "本月没有课";
             }
             if (b.getScanqrDate() != null) {
+                if (b.getExtraToScheFlg() == 1) {
+                    return dateText(b.getSchedualDate()).replace("00:00", "");
+                }
                 return dateText(b.getScanqrDate());
             }
-            return dateText(b.getLsnAdjustedDate() != null ? b.getLsnAdjustedDate() : b.getSchedualDate()) + " 未上课";
+            return dateText(b.getLsnAdjustedDate() != null ? b.getLsnAdjustedDate() : b.getSchedualDate())
+                    + (b.getAbsentFlg() == 1 ? " 没来上课" : " 未上课");
         }
 
         private String originalDate(Kn04I005AnnualBillDetailBean b) {
@@ -371,26 +386,47 @@ public class Kn04I005AnnualBillExcelService {
 
         private String remark(Kn04I005AnnualBillDetailBean b) {
             List<String> parts = new ArrayList<>();
-            if (b.getExtraToScheFlg() == 1) {
-                parts.add("加课换正课");
+            if (b.getPiecesScanqrDates() != null) {
+                List<String> dates = new ArrayList<>();
+                for (String date : b.getPiecesScanqrDates().split(",")) {
+                    dates.add(dayText(date));
+                }
+                parts.add("零碎课拼整课换正课，签到日期：\n" + String.join("、", dates));
+            } else if (b.getExtraToScheFlg() == 1) {
+                parts.add("加课换正课" + (b.getScanqrDate() == null ? "" : "，签到日期：\n" + dateText(b.getScanqrDate())));
             } else if (b.getLsnAdjustedDate() != null) {
                 parts.add("调课From " + dateText(b.getSchedualDate()));
             }
-            if (b.getBadDebtFlg() == 1 && b.getBadDebtMemo() != null && !b.getBadDebtMemo().isEmpty()) {
+            // 给家长的版本不写坏账理由，因为坏账要写成未支付
+            if (forTeacher && b.getBadDebtFlg() == 1 && b.getBadDebtMemo() != null && !b.getBadDebtMemo().isEmpty()) {
                 parts.add("坏账理由：" + b.getBadDebtMemo());
+            }
+            if (b.getLsnMemo() != null && !b.getLsnMemo().trim().isEmpty()) {
+                parts.add(b.getLsnMemo().trim());
             }
             return String.join("，", parts);
         }
 
-        // 2026-12-14 17:00 → 2026/12/14（一）17:00
-        private String dateText(String date) {
-            LocalDate d = LocalDate.parse(date.substring(0, 10));
-            return d.format(DateTimeFormatter.ofPattern("yyyy/MM/dd"))
-                    + "（" + "一二三四五六日".charAt(d.getDayOfWeek().getValue() - 1) + "）" + date.substring(11);
+        // 备注需要几行：备注列的宽度约能写34个半角字符，汉字占2个
+        private int lineCount(String remark) {
+            int lines = 0;
+            for (String line : remark.split("\n")) {
+                int width = line.chars().map(c -> c > 0xFF ? 2 : 1).sum();
+                lines += Math.max(1, (width + 33) / 34);
+            }
+            return lines;
         }
 
-        private String fmt(BigDecimal v) {
-            return v.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+        // 2026-12-14 17:00 → 2026/12/14（一）17:00
+        private String dateText(String date) {
+            return dayText(date.substring(0, 10)) + date.substring(11);
+        }
+
+        // 2026-12-14 → 2026/12/14（一）
+        private String dayText(String date) {
+            LocalDate d = LocalDate.parse(date);
+            return d.format(DateTimeFormatter.ofPattern("yyyy/MM/dd"))
+                    + "（" + "一二三四五六日".charAt(d.getDayOfWeek().getValue() - 1) + "）";
         }
 
         // 和单元格里的金额写法相同：整数不带小数点，有小数时显示两位
@@ -410,7 +446,7 @@ public class Kn04I005AnnualBillExcelService {
             sheet.setFitToPage(true);
             PrintSetup print = sheet.getPrintSetup();
             print.setPaperSize(PrintSetup.A4_PAPERSIZE);
-            print.setLandscape(forTeacher);
+            print.setLandscape(true);
             print.setFitWidth((short) 1);
             print.setFitHeight((short) 0);
         }
@@ -450,16 +486,21 @@ public class Kn04I005AnnualBillExcelService {
             }));
         }
 
-        private XSSFCellStyle body() {
-            return style("body", null, "000000", false, HorizontalAlignment.CENTER);
+        // 换成正课的课用粗体
+        private boolean isBold(String color) {
+            return BROWN.equals(color) || NAVY.equals(color);
         }
 
-        private XSSFCellStyle left() {
-            return style("left", null, "000000", false, HorizontalAlignment.LEFT);
+        private XSSFCellStyle body(String color) {
+            return style("body" + color, null, color, isBold(color), HorizontalAlignment.CENTER);
         }
 
-        private XSSFCellStyle right() {
-            return style("right", null, "000000", false, HorizontalAlignment.RIGHT);
+        private XSSFCellStyle left(String color) {
+            return style("left" + color, null, color, isBold(color), HorizontalAlignment.LEFT);
+        }
+
+        private XSSFCellStyle right(String color) {
+            return style("right" + color, null, color, isBold(color), HorizontalAlignment.RIGHT);
         }
 
         private XSSFCellStyle red() {
