@@ -10,7 +10,7 @@
 INSERT INTO t_batch_job_config (
     job_id, bean_name, description, cron_expression, cron_description, target_description, batch_enabled
 ) VALUES (
-    'KNDB3020', 'kndb3020Job', '年度固定总课时更新', '0 40 0 1 1 ?', '每年1月1日 00:40执行',
+    'KNDB3020', 'kndb3020Job', '年度固定总课时更新', '0 10 0 1 1 ?', '每年1月1日 00:10执行',
     '把前一年度固定总课时小于43节的学生，在学生档案里更新成43节', 1
 );
 
