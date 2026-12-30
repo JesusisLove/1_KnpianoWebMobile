@@ -20,6 +20,11 @@ public class Kn03D002SubEdaBanDao implements InterfaceKnPianoDao {
     @Autowired
     private Kn03D002SubEdaBanMapper kn05S003SubjectEdabnMapper;
 
+    public List<Kn03D002SubEdaBanBean> getInfoList() {
+        List<Kn03D002SubEdaBanBean> list = kn05S003SubjectEdabnMapper.getInfoList();
+        return list;
+    }
+
     // 手机端查询用
     public List<Kn03D002SubEdaBanBean> getSubEdaList(String subId) {
         List<Kn03D002SubEdaBanBean> list = kn05S003SubjectEdabnMapper.getSubEdaList(subId);

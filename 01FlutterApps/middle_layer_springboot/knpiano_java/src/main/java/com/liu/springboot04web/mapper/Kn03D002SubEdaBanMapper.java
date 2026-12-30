@@ -8,6 +8,9 @@ import org.apache.ibatis.annotations.Param;
 import com.liu.springboot04web.bean.Kn03D002SubEdaBanBean;
 public interface Kn03D002SubEdaBanMapper  {
 
+    // 后台维护查询用
+    public List<Kn03D002SubEdaBanBean> getInfoList();
+    
     // 手机端查询用
     public List<Kn03D002SubEdaBanBean> getSubEdaList(@Param("subId")String subId);
 

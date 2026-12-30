@@ -10,6 +10,11 @@ https://mybatis.org/mybatis-3/getting-started.html
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.liu.springboot04web.mapper.Kn03D002SubEdaBanMapper">
+    <select id= "getInfoList" resultType="com.liu.springboot04web.bean.Kn03D002SubEdaBanBean">
+        select * from v_info_subject_edaban
+        order by subject_id, CAST(REGEXP_REPLACE(subject_sub_id, '[^0-9]', '') AS UNSIGNED)
+    </select>
+
     <!-- 手机端查询用 -->
     <select id= "getSubEdaList" resultType="com.liu.springboot04web.bean.Kn03D002SubEdaBanBean">
         select * from v_info_subject_edaban
