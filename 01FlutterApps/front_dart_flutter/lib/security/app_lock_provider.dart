@@ -27,12 +27,13 @@ class AppLockProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// 应用启动时调用。确认PIN设置状况，加载超时设置，注册生命周期观察者
   Future<void> initialize() async {
     _isPinSet = await _storageService.isPinSet();
-    if (_isPinSet) {
-      _isLocked = true;
-    }
     // 从SharedPreferences加载用户设置的超时时间
     final savedSeconds = await _storageService.getTimeoutSeconds();
     _timeout = Duration(seconds: savedSeconds);
+    // [应用锁定功能] 2026-12-30 选了「从不」（0秒）时，刷新网页或重新打开应用也不锁定
+    if (_isPinSet && savedSeconds != 0) {
+      _isLocked = true;
+    }
     WidgetsBinding.instance.addObserver(this);
     notifyListeners();
   }
