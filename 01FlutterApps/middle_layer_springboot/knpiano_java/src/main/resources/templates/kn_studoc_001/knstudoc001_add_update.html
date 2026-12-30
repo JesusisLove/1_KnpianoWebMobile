@@ -32,7 +32,7 @@
                 <!-- 显示错误消息 -->
                 <div th:if="${errorMessageList}" class="alert alert-danger" role="alert">
                     <div th:each="errorMessage : ${errorMessageList}">
-                        <p th:text="${errorMessage}"></p>
+                        <p th:text="${errorMessage}" style="white-space: pre-line;"></p>
                     </div>
                 </div>
                 <form th:action="@{/kn_studoc_001}" method="post">
@@ -194,8 +194,10 @@
     <script th:inline="javascript">
         /*<![CDATA[*/
         $('#subjectPrice').val('0.0'); // 为了避免后台验证出现String转换float的错误，让画面一加载，就设置为0.0
-        var allSubjectSubs = /*[[${subjectSubs}]]*/[];
-        console.log('All Subject Subs:', allSubjectSubs); // 输出数据到控制台进行检查
+        // 变动日期所在年度的子科目和标准价格（新规登录模式下，按年度从后台取得）
+        var allSubjectSubs = [];
+        var loadedYear = '';
+        var subjectSubsUrl = /*[[@{/mb_kn_05s003_subject_edabn_by_year/}]]*/'';
         var selectedStuId = /*[[${selectedStuDoc != null ? selectedStuDoc.stuId : ''}]]*/'';
         var selectedSubjectId = /*[[${selectedStuDoc != null ? selectedStuDoc.subjectId : ''}]]*/'';
         var selectedSubjectSubId = /*[[${selectedStuDoc != null ? selectedStuDoc.subjectSubId : ''}]]*/'';
@@ -221,11 +223,6 @@
                 updatePrice(subjectSubId);
             });
 
-            // 页面加载时初始化子科目名称下拉列表
-            if (selectedSubjectId) {
-                updateSubjectSubSelect(selectedSubjectId);
-            }
-
             // 页面加载时设置科目和学生的选中状态
             if (selectedStuId) {
                 $('#studentSelect').val(selectedStuId);
@@ -233,8 +230,13 @@
             if (selectedSubjectId) {
                 $('#subjectSelect').val(selectedSubjectId);
             }
-            if (selectedSubjectSubId) {
-                $('#subSubjectSelect').val(selectedSubjectSubId);
+
+            if (isAddNewMode) {
+                // 页面加载时取得变动日期所在年度的子科目，变动日期改了年度时重新取得
+                loadSubjectSubs(selectedSubjectSubId, true);
+                $('#adjustedDateMonth').change(function () {
+                    loadSubjectSubs($('#subSubjectSelect').val(), false);
+                });
             }
 
             // 初始化年度计划总课时的显示状态
@@ -245,6 +247,49 @@
                 updateYearLsnCntVisibility();
             });
         });
+
+        // 取得变动日期所在年度的子科目和标准价格
+        // 该年度还没有标准价格表时，提示用户、清空标准价格，并且不能保存
+        function loadSubjectSubs(subjectSubId, isPageLoad) {
+            var year = $('#adjustedDateMonth').val().substring(0, 4);
+            if (year === loadedYear) {
+                return;
+            }
+            loadedYear = year;
+            allSubjectSubs = [];
+            $('.btn-save').prop('disabled', true);
+            if (!year) {
+                showSubjectSubs('', false);
+                return;
+            }
+            $.get(subjectSubsUrl + year).done(function (subs) {
+                // 取得期间又改了年度时，不用这次的结果
+                if (year !== loadedYear) {
+                    return;
+                }
+                allSubjectSubs = subs;
+                $('.btn-save').prop('disabled', false);
+                showSubjectSubs(subjectSubId, isPageLoad);
+            }).fail(function (xhr) {
+                if (year !== loadedYear) {
+                    return;
+                }
+                loadedYear = ''; // 执行 KNDB3010 以后，再选同一年时可以重新取得
+                showSubjectSubs('', false);
+                alert(xhr.status === 400 ? xhr.responseText : '取得标准价格失败，请刷新画面后重试。');
+            });
+        }
+
+        // 更新子科目下拉列表和标准价格。页面加载时保留画面原来的标准价格（保存出错返回时，不覆盖手动修改的价格）
+        function showSubjectSubs(subjectSubId, isPageLoad) {
+            updateSubjectSubSelect($('#subjectSelect').val());
+            if (subjectSubId && $('#subSubjectSelect option[value="' + subjectSubId + '"]').length > 0) {
+                $('#subSubjectSelect').val(subjectSubId);
+            }
+            if (!isPageLoad) {
+                updatePrice($('#subSubjectSelect').val());
+            }
+        }
 
         function updateSubjectSubSelect(subjectId) {
             var subSubjectSelect = $('#subSubjectSelect');
@@ -260,16 +305,12 @@
                 var option = $('<option>').val(sub.subjectSubId).text(sub.subjectSubName);
                 subSubjectSelect.append(option);
             });
-
-            // 如果页面加载时有选中的子科目，则设置该子科目
-            if (selectedSubjectSubId) {
-                subSubjectSelect.val(selectedSubjectSubId);
-            }
         }
 
         function updatePrice(subjectSubId) {
+            // 不同科目可以有相同的子科目编号，所以科目也要一致
             var selectedSub = allSubjectSubs.find(function (sub) {
-                return sub.subjectSubId == subjectSubId;
+                return sub.subjectId == $('#subjectSelect').val() && sub.subjectSubId == subjectSubId;
             });
 
             if (selectedSub) {

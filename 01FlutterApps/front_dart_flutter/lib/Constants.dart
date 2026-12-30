@@ -176,6 +176,9 @@ class Constants {
 // 科目级别一览画面，画面初期化的url请求
   static const String subjectEdaView =
       '/liu/mb_kn_05s003_subject_edabn_by_subid';
+  // 指定年度的所有科目的子科目和标准价格（学生档案新增画面用）
+  static const String subjectEdaViewByYear =
+      '/liu/mb_kn_05s003_subject_edabn_by_year';
 
 // 科目级别新规画面，点击“保存”按钮的url请求
   static const String subjectEdaAdd = '/liu/mb_kn_05s003_subject_edabn';

@@ -36,6 +36,7 @@ class StudentDocumentPage extends StatefulWidget {
 class _StudentDocumentPageState extends State<StudentDocumentPage> {
   final String titleName = "学生档案新增";
   List<KnSub001Bean> subjects = [];
+  List<Kn05S003SubjectEdabnBean> yearSubjectSubs = []; // 调整日期所在年度的所有科目级别
   List<Kn05S003SubjectEdabnBean> subjectSubs = [];
   List<DurationBean>? duration = [];
   KnSub001Bean? selectedSubject;
@@ -63,6 +64,7 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
     final now = DateTime.now();
     adjustmentDate = DateTime(now.year, now.month, 1);
     fetchSubjects();
+    fetchSubjectSubs();
     fetchDurations();
   }
 
@@ -84,25 +86,49 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
     }
   }
 
-  // 获取科目下的科目级别信息，初始化下拉列表框
-  Future<void> fetchSubjectSubs(String subjectId) async {
+  // 获取调整日期所在年度的科目级别和标准价格
+  // 该年度还没有标准价格表时（400），提示用户并清空标准价格
+  Future<void> fetchSubjectSubs() async {
+    final int year = adjustmentDate!.year;
     final String apiUrl =
-        '${KnConfig.apiBaseUrl}${Constants.subjectEdaView}/$subjectId';
+        '${KnConfig.apiBaseUrl}${Constants.subjectEdaViewByYear}/$year';
     final responseSubject = await http.get(Uri.parse(apiUrl));
 
-    if (responseSubject.statusCode == 200) {
-      final decodedBody = utf8.decode(responseSubject.bodyBytes);
-      final List<dynamic> subjectSubsJson = json.decode(decodedBody);
+    // 取得期间画面关闭了，或者又改了年度时，不用这次的结果
+    if (!mounted || adjustmentDate!.year != year) return;
 
-      setState(() {
-        subjectSubs = subjectSubsJson
-            .map((json) => Kn05S003SubjectEdabnBean.fromJson(json))
-            .toList();
-        selectedSubjectSub = null;
-      });
-    } else {
+    final decodedBody = utf8.decode(responseSubject.bodyBytes);
+    setState(() {
+      yearSubjectSubs = responseSubject.statusCode == 200
+          ? (json.decode(decodedBody) as List<dynamic>)
+              .map((json) => Kn05S003SubjectEdabnBean.fromJson(json))
+              .toList()
+          : [];
+      _updateSubjectSubs(selectedSubjectSub?.subjectSubId);
+    });
+
+    if (responseSubject.statusCode == 400) {
+      KnDialog.showInfo(
+        context, widget.knBgColor, widget.knFontColor,
+        KnMsg.i.titleInputError,
+        decodedBody,
+      );
+    } else if (responseSubject.statusCode != 200) {
       throw Exception('Failed to load subject subs');
     }
+  }
+
+  // 按选中的科目更新科目级别下拉列表框和标准价格
+  // subjectSubId：要保持选中的科目级别；该年度没有这个级别时清空
+  void _updateSubjectSubs(String? subjectSubId) {
+    subjectSubs = yearSubjectSubs
+        .where((sub) => sub.subjectId == selectedSubject?.subjectId)
+        .toList();
+    final matched =
+        subjectSubs.where((sub) => sub.subjectSubId == subjectSubId);
+    selectedSubjectSub = matched.isEmpty ? null : matched.first;
+    standardPrice = selectedSubjectSub?.subjectPrice ?? 0.0;
+    _updateStandardPriceMonth();
   }
 
   // 取得学生上1节课的分钟时长，初始化下拉列表框
@@ -190,9 +216,7 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
       onChanged: (KnSub001Bean? newValue) {
         setState(() {
           selectedSubject = newValue;
-          if (newValue != null) {
-            fetchSubjectSubs(newValue.subjectId);
-          }
+          _updateSubjectSubs(null);
         });
       },
     );
@@ -395,9 +419,14 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
                   helpText: '选择月份', // 修改标题文字为中文
                 );
                 if (picked != null) {
+                  final bool isYearChanged = picked.year != adjustmentDate?.year;
                   setState(() {
                     adjustmentDate = picked;
                   });
+                  // 年度变了，或者该年度还没有标准价格时，重新取得
+                  if (isYearChanged || yearSubjectSubs.isEmpty) {
+                    fetchSubjectSubs();
+                  }
                 }
               },
             ),
@@ -499,6 +528,12 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
             ElevatedButton(
               child: const Text('保存'),
               onPressed: () {
+                // 调整日期所在年度还没有标准价格时，再检查一次并提示，不能保存
+                if (yearSubjectSubs.isEmpty) {
+                  fetchSubjectSubs();
+                  return;
+                }
+
                 List<String> missingFields = [];
 
                 if (selectedSubject == null) {

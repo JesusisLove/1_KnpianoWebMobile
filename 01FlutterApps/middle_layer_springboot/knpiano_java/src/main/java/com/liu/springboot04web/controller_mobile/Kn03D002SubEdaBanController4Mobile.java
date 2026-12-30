@@ -31,6 +31,17 @@ public class Kn03D002SubEdaBanController4Mobile {
         return ResponseEntity.ok(collection);
     }
 
+    // 新建学生档案用（手机端、Web 画面共用）：指定年度的所有科目的子科目和标准价格
+    // 该年度还没有标准价格表时返回 400 和提示信息
+    @GetMapping("/mb_kn_05s003_subject_edabn_by_year/{year}")
+    public ResponseEntity<?> getSubEdaListByYear(@PathVariable("year") int year) {
+        String noPriceMessage = kn05S003SubjectEdabnDao.getNoPriceMessage(year);
+        if (noPriceMessage != null) {
+            return ResponseEntity.badRequest().body(noPriceMessage);
+        }
+        return ResponseEntity.ok(kn05S003SubjectEdabnDao.getInfoListByYear(year));
+    }
+
     // 子科目历史价格：指定科目的所有年度记录
     @GetMapping("/mb_kn_05s003_subject_edabn_history/{subId}")
     public ResponseEntity<Collection<Kn03D002SubEdaBanBean>> getPriceHistory(@PathVariable("subId") String subId) {

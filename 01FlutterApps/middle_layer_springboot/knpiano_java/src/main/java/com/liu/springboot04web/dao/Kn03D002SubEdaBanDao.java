@@ -8,6 +8,8 @@ import com.liu.springboot04web.mapper.Kn03D002SubEdaBanMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,11 +20,6 @@ public class Kn03D002SubEdaBanDao implements InterfaceKnPianoDao {
     @Autowired
     private Kn03D002SubEdaBanMapper kn05S003SubjectEdabnMapper;
 
-    public List<Kn03D002SubEdaBanBean> getInfoList() {
-        List<Kn03D002SubEdaBanBean> list = kn05S003SubjectEdabnMapper.getInfoList();
-        return list;
-    }
-
     // 手机端查询用
     public List<Kn03D002SubEdaBanBean> getSubEdaList(String subId) {
         List<Kn03D002SubEdaBanBean> list = kn05S003SubjectEdabnMapper.getSubEdaList(subId);
@@ -32,6 +29,26 @@ public class Kn03D002SubEdaBanDao implements InterfaceKnPianoDao {
     // 子科目画面一览：按年度
     public List<Kn03D002SubEdaBanBean> getInfoListByYear(int year) {
         return kn05S003SubjectEdabnMapper.getInfoListByYear(year);
+    }
+
+    // 新建学生档案时的检查：科目升级变动日期的年度有没有标准价格表
+    // 有时返回 null；没有时返回提示信息（Web 画面、手机端共用）
+    public String getNoPriceMessage(int year) {
+        if (!getInfoListByYear(year).isEmpty()) {
+            return null;
+        }
+        String message = "还没有 " + year + " 年的标准价格，现在不能登记 " + year + " 年的档案。";
+        // 过去的年度不会再生成价格，不提示执行 KNDB3010
+        if (year < getCurrentYear()) {
+            return message;
+        }
+        return message + "请选择下面一种方法：\n"
+                + "1. 等批处理作业 KNDB3010 在 " + year + " 年 1 月 1 日 00:30 自动执行。\n"
+                + "2. 现在就到批处理画面，找到 KNDB3010，点【手动执行】，输入 " + year + "。";
+    }
+
+    public String getNoPriceMessage(Date adjustedDate) {
+        return getNoPriceMessage(Integer.parseInt(new SimpleDateFormat("yyyy").format(adjustedDate)));
     }
 
     // 子科目画面年度下拉框
