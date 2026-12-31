@@ -27,6 +27,9 @@ public interface Kn03D002SubEdaBanMapper  {
     // 当前年度（与视图同一口径：MySQL 的 YEAR(CURDATE())）
     public int getCurrentYear();
 
+    // KNDB3010 的执行时间描述（批处理作业配置表）
+    public String getKndb3010CronDescription();
+
     // 子科目历史价格：指定科目的所有年度记录（查表，视图只有当前年度）
     public List<Kn03D002SubEdaBanBean> getPriceHistoryBySubject(@Param("subId") String subId);
 

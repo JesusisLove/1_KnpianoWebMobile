@@ -62,6 +62,11 @@ https://mybatis.org/mybatis-3/getting-started.html
         select YEAR(CURDATE())
     </select>
 
+    <!-- KNDB3010 的执行时间描述（批处理作业配置表） -->
+    <select id="getKndb3010CronDescription" resultType="String">
+        select cron_description from t_batch_job_config where job_id = 'KNDB3010'
+    </select>
+
     <!-- 子科目历史价格：指定科目的所有年度记录（不看 del_flg） -->
     <select id="getPriceHistoryBySubject" resultType="com.liu.springboot04web.bean.Kn03D002SubEdaBanBean">
         select eda.subject_id, sub.subject_name, eda.subject_sub_id, eda.subject_sub_name,

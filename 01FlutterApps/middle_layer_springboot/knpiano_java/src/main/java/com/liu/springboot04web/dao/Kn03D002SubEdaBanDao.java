@@ -47,8 +47,9 @@ public class Kn03D002SubEdaBanDao implements InterfaceKnPianoDao {
         if (year < getCurrentYear()) {
             return message;
         }
+        // 执行时间从批处理作业配置表里取，那边改了时间，这里不用改
         return message + "请选择下面一种方法：\n"
-                + "1. 等批处理作业 KNDB3010 在 " + year + " 年 1 月 1 日 00:30 自动执行。\n"
+                + "1. 等批处理作业 KNDB3010 自动执行（" + kn05S003SubjectEdabnMapper.getKndb3010CronDescription() + "）。\n"
                 + "2. 现在就到批处理画面，找到 KNDB3010，点【手动执行】，输入 " + year + "。";
     }
 
