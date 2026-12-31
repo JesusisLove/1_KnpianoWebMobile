@@ -10,6 +10,7 @@
     <!-- 一览画面精简样式（共用，含子窗体） -->
     <link th:href="@{/css/kn-list-simple.css}" rel="stylesheet">
     <link href="dashboard.css" th:href="@{/dashboard/dashboard.css}" rel="stylesheet">
+    <link href="kn-dialog.css" th:href="@{/css/kn-dialog.css}" rel="stylesheet">
     <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
 </head>
 
@@ -191,6 +192,7 @@
         </div>
     </div>
 
+    <script th:src="@{/js/kn-dialog.js}"></script>
     <script th:inline="javascript">
         /*<![CDATA[*/
         $('#subjectPrice').val('0.0'); // 为了避免后台验证出现String转换float的错误，让画面一加载，就设置为0.0
@@ -276,7 +278,11 @@
                 }
                 loadedYear = ''; // 执行 KNDB3010 以后，再选同一年时可以重新取得
                 showSubjectSubs('', false);
-                alert(xhr.status === 400 ? xhr.responseText : '取得标准价格失败，请刷新画面后重试。');
+                if (xhr.status === 400) {
+                    KnDialog.alert(xhr.responseText);
+                } else {
+                    KnDialog.error('取得标准价格失败，请刷新画面后重试。');
+                }
             });
         }
 
