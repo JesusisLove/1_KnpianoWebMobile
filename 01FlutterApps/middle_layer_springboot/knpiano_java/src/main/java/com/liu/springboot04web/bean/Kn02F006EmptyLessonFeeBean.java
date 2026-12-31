@@ -9,7 +9,7 @@ import java.util.List;
 
 /**
  * 空课学费按月支付Bean
- * 用于显示达到43节课的学生列表
+ * 用于显示达到年度计划总课时的学生列表
  */
 public class Kn02F006EmptyLessonFeeBean {
     protected String stuId;

@@ -76,7 +76,7 @@ public class Kn02F006EmptyLessonFeeController {
         String selectedYear = (String) queryParams.get("selectedyear");
 
         if (!validateHasError(model, queryParams)) {
-            // 查询达到43节课的学生列表
+            // 查询达到年度计划总课时的学生列表
             List<Kn02F006EmptyLessonFeeBean> list = kn02F006EmptyLessonFeeDao
                     .getStudentsReached43Lessons(selectedYear);
             model.addAttribute("infoList", list);

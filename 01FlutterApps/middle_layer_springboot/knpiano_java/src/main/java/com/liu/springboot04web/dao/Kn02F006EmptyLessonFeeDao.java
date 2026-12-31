@@ -15,10 +15,10 @@ public class Kn02F006EmptyLessonFeeDao {
     private Kn02F006EmptyLessonFeeMapper kn02F006EmptyLessonFeeMapper;
 
     /**
-     * 查询在指定年度达到43节课的学生列表
+     * 查询在指定年度达到年度计划总课时的学生列表
      *
      * @param year 年度 (例如: "2025")
-     * @return 达到43节课的学生列表
+     * @return 达到年度计划总课时的学生列表
      */
     public List<Kn02F006EmptyLessonFeeBean> getStudentsReached43Lessons(String year) {
         return kn02F006EmptyLessonFeeMapper.getStudentsReached43Lessons(year);

@@ -11,11 +11,11 @@ import java.util.List;
 public interface Kn02F006EmptyLessonFeeMapper {
 
     /**
-     * 查询在指定年度达到43节课的学生列表
+     * 查询在指定年度达到年度计划总课时的学生列表
      * 排除已在临时课程表中存在相同年度记录的学生
      *
      * @param year 年度 (例如: "2025")
-     * @return 达到43节课的学生列表
+     * @return 达到年度计划总课时的学生列表
      */
     List<Kn02F006EmptyLessonFeeBean> getStudentsReached43Lessons(@Param("year") String year);
 
