@@ -1,8 +1,8 @@
 package com.liu.springboot04web.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
-import org.springframework.stereotype.Service;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -14,8 +14,11 @@ import com.liu.springboot04web.dao.Kn01L002LsnDao;
 import com.liu.springboot04web.dao.Kn03D004StuDocDao;
 import com.liu.springboot04web.othercommon.DateUtils;
 import com.liu.springboot04web.service.ComboListInfoService;
+import com.liu.springboot04web.service.conflict.ConflictCheckService;
 
+import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.format.DateTimeFormatter;
@@ -30,10 +33,9 @@ import java.util.stream.Collectors;
 import javax.servlet.http.HttpSession;
 
 @Controller
-@Service
 public class Kn01L002LsnController{
     private final ComboListInfoService combListInfo;
-    final List<String> knYear; 
+    final List<String> knYear;
     final List<String> knMonth;
     // 把要付费的学生信息拿到前台画面，给学生下拉列表框做初期化
     Collection<Kn01L002LsnBean> lsnStuList;
@@ -42,6 +44,8 @@ public class Kn01L002LsnController{
     private Kn01L002LsnDao knLsn001Dao;
     @Autowired
     private Kn03D004StuDocDao kn03D002StuDocDao;
+    @Autowired
+    private ConflictCheckService conflictCheckService;
 
     public Kn01L002LsnController(ComboListInfoService combListInfo) {
         // 通过构造器注入方式接收ComboListInfoService的一个实例，获得application.properties里配置的上课时长数组
@@ -214,7 +218,14 @@ public class Kn01L002LsnController{
         Kn01L002LsnBean knLsn001Bean = knLsn001Dao.getInfoById(id);
         
         // 执行签到
-        knLsn001Dao.excuteSign(knLsn001Bean);
+        /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正开始 */
+        // 原因：签到时子科目被纠正的话，要在画面上显示结果报告（含理由）。
+        // knLsn001Dao.excuteSign(knLsn001Bean);
+        String signResultMessage = knLsn001Dao.excuteSign(knLsn001Bean);
+        if (signResultMessage != null) {
+            redirectAttributes.addFlashAttribute("signResultMessage", signResultMessage);
+        }
+        /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正结束 */
 
         /* 2025-11-03 重定向到search方法 修正开始 */
         // return "redirect:/kn_lsn_001_all";
@@ -222,6 +233,18 @@ public class Kn01L002LsnController{
         return redirectToSrarch(session, redirectAttributes);
         /* 2025-11-03 重定向到search方法 修正结束 */
     }
+
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加开始 */
+    // 学生课程表（新潮版）用 AJAX 签到。原来调用上面的 /kn_lsn_001_lsn_sign，返回的是重定向，取不到结果报告。
+    // 这里直接返回结果报告的文字：子科目被纠正时为报告内容，没有纠正时为空字符串。
+    @GetMapping("/kn_lsn_001_lsn_sign_ajax/{lessonid}")
+    @ResponseBody
+    public String lessonSignAjax(@PathVariable("lessonid") String id) {
+        Kn01L002LsnBean knLsn001Bean = knLsn001Dao.getInfoById(id);
+        String signResultMessage = knLsn001Dao.excuteSign(knLsn001Bean);
+        return signResultMessage == null ? "" : signResultMessage;
+    }
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加结束 */
 
     // 【一覧画面明细部】撤销ボタンを押下
     @GetMapping("/kn_lsn_001_lsn_undo/{lessonid}")
@@ -410,12 +433,21 @@ public class Kn01L002LsnController{
 
         // 获取该生一整节课的分钟数
         Integer lsnMinutes = knLsn001Dao.getMinutesPerLsn(knLsn001Bean.getStuId(), knLsn001Bean.getSubjectId());
-        // 月计划，课结算的制约：必须按1整节课排课
-        if ((knLsn001Bean.getLessonType() == 0 || knLsn001Bean.getLessonType() == 1) 
+        // 月计划的制约：必须按1整节课排课
+        // [课结算半节课排课] 2026-11-03 课结算从本条件中拆出，改为下方的单独判断
+        if ((knLsn001Bean.getLessonType() == 1)
                                             && !(knLsn001Bean.getClassDuration() == lsnMinutes)) {
-            String lsnType = knLsn001Bean.getLessonType() == 1 ? "月计划" : "课结算";
+            String lsnType = "月计划";
 
             msgList.add("排课操作被禁止：【" + lsnType +"】必须按1整节课【" + lsnMinutes + "】分钟排课。\n 要想排小于1节课的零碎课，请选择「月加课」的排课方式。");
+        }
+
+        // [课结算半节课排课] 2026-11-03 课结算的制约：不得超过1节整课（允许排小于1节课的课）
+        if ((knLsn001Bean.getLessonType() == 0)
+                            && (knLsn001Bean.getClassDuration() > lsnMinutes)) {
+            String lsnType = "课结算";
+            msgList.add("排课操作被禁止：【" + lsnType +"】必须按小于等于1整节课【" + lsnMinutes + "】分钟来排课");
+
         }
 
         // 月加课的制约：不得超过1节整课
@@ -427,6 +459,152 @@ public class Kn01L002LsnController{
         }
 
         return (msgList.size() != 0);
+    }
+
+    // ===== [学生课程表 新潮版 Web端] 2026-03-21 =====
+
+    // GET /kn_lsn_001_trendy_all - 课程表新潮版页面显示
+    @GetMapping("/kn_lsn_001_trendy_all")
+    public String trendyList(Model model) {
+        String thisWeekMonday = LocalDate.now()
+            .with(DayOfWeek.MONDAY)
+            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+        model.addAttribute("thisWeekMonday", thisWeekMonday);
+        model.addAttribute("activeUri", "kn_lsn_trendy_link_active");
+
+        // 新规追加Modal需要的学生科目列表
+        model.addAttribute("lsnStuSubList", kn03D002StuDocDao.getLatestSubjectList());
+
+        return "kn_lsn_001_trendy/knlsn001_trendy_list";
+    }
+
+    // GET /kn_lsn_001_by_week - 按周获取课程JSON（与Flutter端复用同一DAO方法）
+    @GetMapping("/kn_lsn_001_by_week")
+    @ResponseBody
+    public List<Kn01L002LsnBean> getLessonsByWeek(
+            @RequestParam("weekStartDate") String weekStartDate) {
+        LocalDate startDate = LocalDate.parse(weekStartDate);
+        LocalDate endDate = startDate.plusDays(6);
+        List<Kn01L002LsnBean> list = knLsn001Dao.getInfoListByWeek(weekStartDate, endDate.toString());
+        // 计算每条记录的按钮状态
+        for (Kn01L002LsnBean bean : list) {
+            setButtonUsable(bean);
+        }
+        return list;
+    }
+
+    // POST /kn_lsn_001_trendy_add - 新规追加（JSON响应，AJAX用）
+    @PostMapping("/kn_lsn_001_trendy_add")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> trendyAdd(
+            @RequestBody Kn01L002LsnBean bean) {
+        Map<String, Object> result = new HashMap<>();
+
+        // [课结算半节课排课] 2026-11-03 课结算的制约：不得超过1节整课（与传统版保存校验一致）
+        if (bean.getLessonType() == 0) {
+            Integer lsnMinutes = knLsn001Dao.getMinutesPerLsn(bean.getStuId(), bean.getSubjectId());
+            if (bean.getClassDuration() > lsnMinutes) {
+                result.put("success", false);
+                result.put("message", "排课操作被禁止：【课结算】必须按小于等于1整节课【" + lsnMinutes + "】分钟来排课");
+                return ResponseEntity.ok(result);
+            }
+        }
+
+        try {
+            knLsn001Dao.save(bean);
+            // 根据课程日期计算当周数据返回
+            java.util.Date lsnDate = bean.getSchedualDate();
+            LocalDate lessonDate = lsnDate.toInstant()
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+            LocalDate weekMonday = lessonDate.with(DayOfWeek.MONDAY);
+            List<Kn01L002LsnBean> lessonList = knLsn001Dao.getInfoListByWeek(
+                weekMonday.toString(), weekMonday.plusDays(6).toString());
+            for (Kn01L002LsnBean b : lessonList) setButtonUsable(b);
+            result.put("success", true);
+            result.put("lessonList", lessonList);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("message", "保存失败：" + e.getMessage());
+            return ResponseEntity.ok(result);
+        }
+    }
+
+    // POST /kn_lsn_001_reschedule - 调课（拖拽）
+    @PostMapping("/kn_lsn_001_reschedule")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> reschedule(
+            @RequestBody Map<String, Object> requestBody) {
+        String lessonId = (String) requestBody.get("lessonId");
+        String newDateTimeStr = (String) requestBody.get("newDateTime"); // "yyyy-MM-dd HH:mm"
+        String weekStartDate = (String) requestBody.get("weekStartDate");
+        Boolean forceOverlap = requestBody.get("forceOverlap") != null
+            ? (Boolean) requestBody.get("forceOverlap") : false;
+
+        try {
+            Kn01L002LsnBean lesson = knLsn001Dao.getInfoById(lessonId);
+            // 解析新日期时间
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm");
+            java.util.Date newDateTime = sdf.parse(newDateTimeStr);
+
+            // 冲突检测（排除自身）
+            if (!forceOverlap) {
+                List<Kn01L002LsnBean> conflicts = knLsn001Dao.findConflictLessons(
+                    newDateTime, lesson.getClassDuration(), lessonId);
+                if (conflicts != null && !conflicts.isEmpty()) {
+                    Map<String, Object> conflictResponse = conflictCheckService.buildConflictResponse(
+                        conflicts, lesson.getStuId());
+                    return conflictCheckService.toResponseEntity(conflictResponse);
+                }
+            }
+
+            // [统一调课逻辑] 2026-03-21 服务端判断同一天/跨日期，决定更新字段
+            // 同一天 → 只更新 schedualDate，不标记调课（lsnAdjustedDate 由 Mapper otherwise 分支清除）
+            // 跨日期 → 更新 lsnAdjustedDate，保留原排课日期 schedualDate
+            String originalDateStr = lesson.getSchedualDate() != null
+                ? new SimpleDateFormat("yyyy-MM-dd").format(lesson.getSchedualDate()) : "";
+            String newDateStr = newDateTimeStr.length() >= 10 ? newDateTimeStr.substring(0, 10) : "";
+            boolean isSameDay = !originalDateStr.isEmpty() && originalDateStr.equals(newDateStr);
+
+            Kn01L002LsnBean updateBean = new Kn01L002LsnBean();
+            updateBean.setLessonId(lessonId);
+            if (isSameDay) {
+                updateBean.setSchedualDate(newDateTime);
+            } else {
+                updateBean.setLsnAdjustedDate(newDateTime);
+            }
+            knLsn001Dao.updateLessonTime(updateBean);
+
+            // 返回当周最新数据
+            LocalDate weekMon = LocalDate.parse(weekStartDate);
+            List<Kn01L002LsnBean> lessonList = knLsn001Dao.getInfoListByWeek(
+                weekStartDate, weekMon.plusDays(6).toString());
+            for (Kn01L002LsnBean b : lessonList) setButtonUsable(b);
+            Map<String, Object> resp = conflictCheckService.buildSuccessResponse();
+            resp.put("lessonList", lessonList);
+            return conflictCheckService.toResponseEntity(resp);
+        } catch (ParseException e) {
+            Map<String, Object> err = new HashMap<>();
+            err.put("success", false);
+            err.put("message", "日期格式错误：" + e.getMessage());
+            return ResponseEntity.ok(err);
+        }
+    }
+
+    // POST /kn_lsn_001_reschedule_cancel/{lessonId} - 取消调课
+    @PostMapping("/kn_lsn_001_reschedule_cancel/{lessonId}")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> rescheduleCancel(
+            @PathVariable("lessonId") String lessonId,
+            @RequestParam("weekStartDate") String weekStartDate) {
+        knLsn001Dao.reScheduleLsnCancel(lessonId);
+        LocalDate weekMon = LocalDate.parse(weekStartDate);
+        List<Kn01L002LsnBean> lessonList = knLsn001Dao.getInfoListByWeek(
+            weekStartDate, weekMon.plusDays(6).toString());
+        for (Kn01L002LsnBean b : lessonList) setButtonUsable(b);
+        Map<String, Object> resp = conflictCheckService.buildSuccessResponse();
+        resp.put("lessonList", lessonList);
+        return conflictCheckService.toResponseEntity(resp);
     }
 
     // 2025-11-03 签到，删除，撤销操作之后的页面重定向

@@ -19,6 +19,7 @@ import com.liu.springboot04web.mapper.Kn03D003BnkMapper;
 import com.liu.springboot04web.othercommon.DateUtils;
 import com.liu.springboot04web.service.ComboListInfoService;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.ArrayList;
@@ -37,8 +38,6 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
     List<String> knMonth = null;
     // 把要付费的学生信息拿到前台画面，给学生下拉列表框做初期化
     List<Kn02F004AdvcLsnFeePayPerLsnBean> lsnStuList;
-    // 回传参数设置（画面检索部的查询参数）画面检索条件保持变量
-    Map<String, Object> backForwordMap;
 
     @Autowired
     Kn02F004AdvcLsnFeePayPerLsnDao kn02F004Dao;
@@ -50,7 +49,6 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
     Kn03D003StubnkDao kn05S002StubnkDao;
 
     public Kn02F004AdvcLsnFeePayPerLsnController(ComboListInfoService combListInfo) {
-        backForwordMap = new HashMap<>();
         this.knYear = DateUtils.getYearList();
         this.knMonth = combListInfo.getMonths();
     }
@@ -71,6 +69,22 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
         return kn02F004AdvcLsnFeePayPerLsnDao.getAdvcFeePayPerLsnSubjectsByStuId(stuId);
     }
 
+    // 2026-12-17 按课时预支付改善（勾选式） 新增：点击Web页面上的「＋」按钮时，用 AJAX 取得排课推算结果（JSON）。
+    // // 前端传入「已出行数 + 1」作为 lessonCount，取返回结果的最后一行，就是明细最后一行之后的下一节课。
+    // 2026-12-18 按课时预支付改善（勾选式）「＋」的规则纠正：前端传入「明细里新课的行数 + 1」作为 newCount，返回结果的最后一行就是下一节未来的新课。
+    // 原因：原来的方法会取到已签未付等既存的课，而「＋」只能追加未来的新课。
+    // 2026-12-22 按课时预支付改善（勾选式）：lessonCount 以半节为单位，由 Integer 改为 BigDecimal
+    @GetMapping("/kn_advc_pay_per_lsn/rows")
+    @ResponseBody
+    public List<Kn02F004AdvcLsnFeePayPerLsnBean> getScheduleRows(@RequestParam("stuId") String stuId,
+            @RequestParam("yearMonth") String yearMonth,
+            @RequestParam("lessonCount") BigDecimal lessonCount,
+            @RequestParam("subjectId") String subjectId,
+            @RequestParam("subjectSubId") String subjectSubId,
+            @RequestParam("newCount") Integer newCount) {
+        return kn02F004Dao.getAdvcFeePayPerLsnInfo(stuId, yearMonth, lessonCount, subjectId, subjectSubId, newCount);
+    }
+
     // 点击Web页面上的【推算排课日期】按钮
     @GetMapping("/kn_advc_pay_per_lsn/search")
     public String search(@RequestParam Map<String, Object> queryParams,
@@ -80,8 +94,11 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
         String subjectId = (String) queryParams.get("subjectId");
         String subjectSubId = (String) queryParams.get("subjectSubId");
         String lessonCountStr = (String) queryParams.get("lessonCount");
-        int lessonCount = 4;
-        try { lessonCount = Integer.parseInt(lessonCountStr); } catch (Exception e) { /* default 4 */ }
+        // int lessonCount = 4;
+        // try { lessonCount = Integer.parseInt(lessonCountStr); } catch (Exception e) { /* default 4 */ }
+        // 2026-12-22 按课时预支付改善（勾选式）：预支付课时以半节为单位。原来按整数解析，18.5 会解析失败，变成默认的 4 节
+        BigDecimal lessonCount = new BigDecimal(4);
+        try { lessonCount = new BigDecimal(lessonCountStr); } catch (Exception e) { /* default 4 */ }
 
         if (!validateHasError(model, queryParams, null)) {
             String yearMonth = queryParams.get("selectedyear") + "-" + lsnMonth;
@@ -89,7 +106,7 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
             // 调用SP取得该生指定科目的N条排课日期推算结果（含处理模式A/B/C判定）
             if (subjectId != null && !subjectId.isEmpty() && subjectSubId != null && !subjectSubId.isEmpty()) {
                 List<Kn02F004AdvcLsnFeePayPerLsnBean> scheduleList = kn02F004Dao.getAdvcFeePayPerLsnInfo(
-                        stuId, yearMonth, lessonCount, subjectId, subjectSubId);
+                        stuId, yearMonth, lessonCount, subjectId, subjectSubId, null);
 
                 if (scheduleList != null && !scheduleList.isEmpty()) {
                     model.addAttribute("infoList", scheduleList);
@@ -119,6 +136,8 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
         }
 
         // 回传参数设置
+        // 2026-12-27 BUG-20261226-01：每次检索都新建一份，不能放在方法外面，否则两个人同时操作时，会显示成别人选的条件
+        Map<String, Object> backForwordMap = new HashMap<>();
         backForwordMap.putAll(queryParams);
         model.addAttribute("advcPayMap", backForwordMap);
 
@@ -152,6 +171,14 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
                 item.put("processingMode", b.getProcessingMode());
                 item.put("existingLessonId", b.getExistingLessonId());
                 item.put("existingFeeId", b.getExistingFeeId());
+                /* 2026-12-16 BUG-20261116 Web端遗漏补修：把每节课自己的子科目、单价、课时分钟也传给存储过程（与手机端 Kn02F004AdvcLsnFeePayPerLsnController4Mobile 一致）。
+                   原因：2026-12-01 修复时只改了手机端，Web 端漏改。不传的话存储过程会退回用画面上选的那一个，
+                         跨了档案钢琴级别价格区间时，后面区间的课会按旧子科目、旧价格记账。 */
+                item.put("subjectSubId", b.getSubjectSubId());
+                item.put("subjectPrice", b.getSubjectPrice());
+                item.put("minutesPerLsn", b.getMinutesPerLsn());
+                // 2026-12-17 按课时预支付改善（勾选式）：把每节课的实际金额传给存储过程（模式B、C按实际金额写支付记录，零碎课不再按整节收费）
+                item.put("actualFee", b.getActualFee());
                 previewList.add(item);
             }
 
@@ -160,15 +187,56 @@ public class Kn02F004AdvcLsnFeePayPerLsnController {
 
             // 调用 SP 执行按课时预支付（直接按 Preview 结果执行）
             Kn02F004AdvcLsnFeePayPerLsnBean bean = beans.get(0);
-            kn02F004Dao.executeAdvcLsnFeePayPerLesson(bean, previewJson);
+            // 2026-12-28 BUG-20261228-01：检查执行结果（0=成功，0以外=失败）。原来不看结果，付款没有保存，画面也显示成功
+            int result = kn02F004Dao.executeAdvcLsnFeePayPerLesson(bean, previewJson);
+            if (result != 0) {
+                redirectAttributes.addFlashAttribute("errorMessage", stuName + "的课费按课时预支付失败，付款没有保存，请重试。");
+                return "redirect:/kn_advc_pay_per_lsn";
+            }
 
-            redirectAttributes.addFlashAttribute("successMessage", stuName + "的课费按课时预支付成功。");
+            // redirectAttributes.addFlashAttribute("successMessage", stuName + "的课费按课时预支付成功。");
+            /* 2026-12-16 BUG-20261116 Web端遗漏补修：N 节课跨了档案钢琴级别价格区间时，附上结果报告（含理由），与手机端一致 */
+            redirectAttributes.addFlashAttribute("successMessage", stuName + "的课费按课时预支付成功。" + makePriceIntervalReport(beans));
 
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("errorMessage", "预支付处理失败：" + e.getMessage());
         }
 
         return "redirect:/kn_advc_pay_per_lsn";
+    }
+
+    /* 2026-12-16 BUG-20261116 Web端遗漏补修 新增（与手机端 Kn02F004AdvcLsnFeePayPerLsnController4Mobile.makePriceIntervalReport 相同）
+       N 节课按排课日期的先后，把子科目和单价相同的连续几节归成一组。
+       只有一组（没有跨档案钢琴级别价格区间）时返回空字符串；
+       有两组以上时，返回每组的日期、子科目、单价和理由。 */
+    private String makePriceIntervalReport(List<Kn02F004AdvcLsnFeePayPerLsnBean> beans) {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+        List<String> groupLines = new ArrayList<>();
+        String lastKey = null;
+        StringBuilder dates = null;
+        String groupInfo = null;
+        for (Kn02F004AdvcLsnFeePayPerLsnBean b : beans) {
+            String key = b.getSubjectSubId() + "|" + b.getSubjectPrice();
+            String date = b.getSchedualDate() != null ? sdf.format(b.getSchedualDate()) : "";
+            if (!key.equals(lastKey)) {
+                if (dates != null) {
+                    groupLines.add(dates + " 的课：" + groupInfo);
+                }
+                dates = new StringBuilder(date);
+                groupInfo = b.getSubjectSubName() + "，单价 " + Math.round(b.getSubjectPrice()) + "。";
+                lastKey = key;
+            } else {
+                dates.append("、").append(date);
+            }
+        }
+        if (dates != null) {
+            groupLines.add(dates + " 的课：" + groupInfo);
+        }
+        if (groupLines.size() <= 1) {
+            return "";
+        }
+        return "\n" + String.join("\n", groupLines)
+             + "\n理由：这几节课跨了档案钢琴级别价格区间，每节课按自己的排课日期所在的区间计算子科目和单价。";
     }
 
     // 学生银行下拉列表框初期化

@@ -99,3 +99,7 @@ mybatis:
 #  configuration:
 #    use-actual-param-name: true
 
+# 部署环境：部署脚本打包时用 -DENV=test／-DENV=prod 指定，@ENV@ 会被替换成 test／prod
+knpiano:
+  deploy:
+    env: '@ENV@'

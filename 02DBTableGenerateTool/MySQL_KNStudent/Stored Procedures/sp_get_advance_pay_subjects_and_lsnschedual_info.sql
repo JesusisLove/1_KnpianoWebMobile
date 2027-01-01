@@ -192,8 +192,16 @@ BEGIN
    
     -- 把temp_result更新后的结果集再做JOIN关联，将新的结果存放到temp_result_updated临时表里
 	DROP TEMPORARY TABLE IF EXISTS temp_result_updated;
+	/* 2026-11-16 BUG-20261116 按月预支付按排课日期所在的档案钢琴级别价格区间取子科目和单价 修正开始
+	   原因：原来的单价取自视图 v_latest_subject_info_from_student_document（调整日期 ≤ 系统当前日期 的最新档案），看的是「今天」。
+	         例：10/25 预支付 11 月的课，档案里已登记 11/1 起涨价，结果取到 10 月的旧价格；升级时课程也被建成旧级别。
+	         改为：按预支付的排课日期，取这节课所在的档案钢琴级别价格区间的档案（调整日期 ≤ 排课日期的最新一条），
+	               子科目和单价都从这条档案得到。
+	         只对有固定排课的科目这样取：排课日期是按固定的星期几、时间推算出来的对象月的第一个排课日。
+	         没有固定排课的科目仍按原来的写法取（看系统日期）。这时的排课日期是过去最后一次签到那节课的日期，
+	         只是参考，画面上用红色提醒，不能拿它去找档案钢琴级别价格区间（2026-11-17 用户确认）。
 	CREATE TEMPORARY TABLE temp_result_updated AS
-	SELECT 
+	SELECT
 		adv.stu_id,
 		adv.stu_name,
 		adv.subject_id,
@@ -211,6 +219,66 @@ BEGIN
 	ON adv.stu_id = vldoc.stu_id
 	AND adv.subject_id = vldoc.subject_id
 	AND adv.subject_sub_id = vldoc.subject_sub_id;
+	*/
+	-- 有固定排课的：按推算出的对象月排课日期所在的档案钢琴级别价格区间取子科目和单价
+	CREATE TEMPORARY TABLE temp_result_updated AS
+	SELECT
+		adv.stu_id,
+		adv.stu_name,
+		adv.subject_id,
+		adv.subject_name,
+		doc.subject_sub_id,
+		doc.subject_sub_name,
+		adv.lesson_type,
+		adv.schedual_date,
+		case when doc.lesson_fee_adjusted > 0 then doc.lesson_fee_adjusted
+             else doc.lesson_fee
+        end as subject_price,
+		doc.minutes_per_lsn
+	FROM temp_result adv
+	INNER JOIN v_info_student_document doc
+	ON adv.stu_id = doc.stu_id
+	AND adv.subject_id = doc.subject_id
+	AND doc.adjusted_date = (
+		SELECT MAX(d2.adjusted_date)
+		FROM v_info_student_document d2
+		WHERE d2.stu_id = adv.stu_id
+		  AND d2.subject_id = adv.subject_id
+		  AND d2.adjusted_date <= DATE(adv.schedual_date)
+	)
+	WHERE EXISTS (
+		SELECT 1 FROM v_earliest_fixed_week_info vefw
+		WHERE vefw.stu_id = adv.stu_id
+		  AND vefw.subject_id = adv.subject_id
+	);
+
+	-- 没有固定排课的：仍按原来的写法取（看系统日期）
+	-- （MySQL 的临时表在同一条语句里不能引用两次，所以不用 UNION，分成两条语句）
+	INSERT INTO temp_result_updated
+	SELECT
+		adv.stu_id,
+		adv.stu_name,
+		adv.subject_id,
+		adv.subject_name,
+		adv.subject_sub_id,
+		adv.subject_sub_name,
+		adv.lesson_type,
+		adv.schedual_date,
+		case when vldoc.lesson_fee_adjusted > 0 then vldoc.lesson_fee_adjusted
+             else vldoc.lesson_fee
+        end as subject_price,
+		vldoc.minutes_per_lsn
+	FROM temp_result adv
+	INNER JOIN v_latest_subject_info_from_student_document vldoc
+	ON adv.stu_id = vldoc.stu_id
+	AND adv.subject_id = vldoc.subject_id
+	AND adv.subject_sub_id = vldoc.subject_sub_id
+	WHERE NOT EXISTS (
+		SELECT 1 FROM v_earliest_fixed_week_info vefw
+		WHERE vefw.stu_id = adv.stu_id
+		  AND vefw.subject_id = adv.subject_id
+	);
+	/* 2026-11-16 BUG-20261116 按月预支付按排课日期所在的档案钢琴级别价格区间取子科目和单价 修正结束 */
     
     -- 创建临时的学生档案表
     DROP TEMPORARY TABLE IF EXISTS temp_stu_doc;

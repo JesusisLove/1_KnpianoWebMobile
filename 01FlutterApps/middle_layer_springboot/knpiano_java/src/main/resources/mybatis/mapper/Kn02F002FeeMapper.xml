@@ -321,4 +321,301 @@ https://mybatis.org/mybatis-3/getting-started.htmlf
         ORDER BY fee.lsn_month DESC, pay.pay_date DESC
         LIMIT 1
     </select>
+
+    <!-- 坏账处理：标记坏账（普通课费：lsn_fee_id直接存在于t_info_lesson_fee） -->
+    <update id="markBadDebt">
+        UPDATE t_info_lesson_fee
+        SET bad_debt_flg = 1,
+            memo         = #{memo},
+            update_date  = NOW()
+        WHERE lsn_fee_id = #{lsnFeeId}
+          AND del_flg    = 0
+    </update>
+
+    <!-- 坏账处理：标记坏账（加课换正课课费：lsn_fee_id存在于t_info_lesson_extra_to_sche.new_lsn_fee_id，
+         原始记录在t_info_lesson_fee中del_flg=1） -->
+    <update id="markBadDebtForExtra2Sche">
+        UPDATE t_info_lesson_fee fee
+        INNER JOIN t_info_lesson_extra_to_sche ext ON fee.lesson_id = ext.lesson_id
+        SET fee.bad_debt_flg = 1,
+            fee.memo         = #{memo},
+            fee.update_date  = NOW()
+        WHERE ext.new_lsn_fee_id = #{lsnFeeId}
+          AND fee.del_flg        = 1
+    </update>
+
+    <!-- 坏账处理：撤销坏账（普通课费） -->
+    <update id="undoBadDebt">
+        UPDATE t_info_lesson_fee
+        SET bad_debt_flg = 0,
+            memo         = NULL,
+            update_date  = NOW()
+        WHERE lsn_fee_id = #{lsnFeeId}
+          AND del_flg    = 0
+    </update>
+
+    <!-- 坏账处理：撤销坏账（加课换正课课费） -->
+    <update id="undoBadDebtForExtra2Sche">
+        UPDATE t_info_lesson_fee fee
+        INNER JOIN t_info_lesson_extra_to_sche ext ON fee.lesson_id = ext.lesson_id
+        SET fee.bad_debt_flg = 0,
+            fee.memo         = NULL,
+            fee.update_date  = NOW()
+        WHERE ext.new_lsn_fee_id = #{lsnFeeId}
+          AND fee.del_flg        = 1
+    </update>
+
+    <!-- 坏账一览取得（年度指定）
+         包含两类坏账记录：
+         1. 普通课费坏账（del_flg=0，直接标记）
+         2. 加课换正课课费坏账（del_flg=1，通过t_info_lesson_extra_to_sche关联，
+            显示时用new_lsn_fee_id作为lsn_fee_id，与前端保持一致） -->
+    <!--
+        坏账一览取得（年度指定）
+        【設計説明】
+        坏账一览的数据来源分两类，通过 UNION ALL 合并后显示：
+
+        【第一部分】纯普通计划课坏账（del_flg=0）
+          - 计划课课费是"一对多"结构：1个 lsn_fee_id 对应同月多个 lesson_id
+          - 直接 JOIN t_info_lesson 会把一条课费展开成多行（bug根因）
+          - 必须使用 GROUP BY fee.lsn_fee_id 折叠为一条记录
+          - 同时用 NOT EXISTS 排除那些已被加课换正课覆盖的 lsn_fee_id
+            （即 new_lsn_fee_id = fee.lsn_fee_id 的情况），交由第二部分统一处理，
+            避免同一个 lsn_fee_id 在两个部分都出现
+
+        【第二部分】加课换正课课费坏账（del_flg=1）
+          - 原始课费记录在 t_info_lesson_fee 中 del_flg=1（已被替代标记）
+          - 通过 t_info_lesson_extra_to_sche.new_lsn_fee_id 关联，
+            前端看到的 lsn_fee_id 就是 new_lsn_fee_id
+          - 该表与课费表是一对一关系，无展开问题
+    -->
+    <select id="getBadDebtList" resultType="com.liu.springboot04web.bean.Kn02F004FeePaid4MobileBean">
+        -- 【第一部分】纯普通计划课坏账
+        -- 排除被加课换正课覆盖的 lsn_fee_id（由第二部分处理），避免重复出现
+        -- GROUP BY fee.lsn_fee_id 解决计划课一对多展开问题
+        SELECT
+            fee.lsn_fee_id,
+            MIN(fee.lesson_id)  AS lesson_id,       -- 取第一条关联课程（代表性记录）
+            CASE WHEN MIN(lsn.lesson_type) = 1 THEN fee.lsn_fee * 4
+                 ELSE fee.lsn_fee * (MIN(lsn.class_duration) / MIN(doc.minutes_per_lsn))
+            END AS lsn_fee,
+            fee.lsn_month,
+            fee.pay_style,
+            fee.bad_debt_flg,
+            fee.memo,
+            MIN(lsn.lesson_type)    AS lesson_type,
+            MIN(lsn.stu_id)         AS stu_id,
+            MIN(lsn.scanqr_date)    AS pay_date,    -- 取最早签到日期作为代表
+            MIN(stu.stu_name)       AS stu_name,
+            MIN(sub.subject_name)   AS subject_name,
+            MIN(sub.subject_sub_name) AS subject_sub_name,
+            fee.lsn_fee AS subject_price,
+            0   AS lsn_pay,
+            1   AS lsn_count,
+            ''  AS lsn_pay_id,
+            ''  AS bank_name,
+            1   AS advc_flg,
+            0   AS extra2sche_flg,              -- 普通课费标识（非加课换正课）
+            ''  AS new_scanqr_date              -- 普通课费无换正课日期
+        FROM t_info_lesson_fee fee
+        JOIN t_info_lesson      lsn ON fee.lesson_id   = lsn.lesson_id
+        JOIN t_mst_student      stu ON lsn.stu_id      = stu.stu_id
+        JOIN v_info_subject_edaban sub ON lsn.subject_id  = sub.subject_id
+                                      AND lsn.subject_sub_id = sub.subject_sub_id
+        -- 关联学生档案，取上课日期时点最新的档案记录，以获取 minutes_per_lsn（标准课时分钟数）
+        -- 用于修正半节课等非标准时长加课的实际课费计算（BUG修复：加课半节课坏账金额显示错误）
+        JOIN t_info_student_document doc ON lsn.stu_id        = doc.stu_id
+                                        AND lsn.subject_id    = doc.subject_id
+                                        AND lsn.subject_sub_id = doc.subject_sub_id
+                                        AND doc.adjusted_date = (
+                                            SELECT MAX(d2.adjusted_date)
+                                            FROM t_info_student_document d2
+                                            WHERE d2.stu_id         = lsn.stu_id
+                                              AND d2.subject_id      = lsn.subject_id
+                                              AND d2.subject_sub_id  = lsn.subject_sub_id
+                                              AND DATE(d2.adjusted_date) &lt;= DATE(lsn.schedual_date)
+                                        )
+        WHERE fee.bad_debt_flg = 1
+          AND fee.del_flg      = 0
+          AND LEFT(fee.lsn_month, 4) = #{year}
+          -- 排除已被加课换正课覆盖的 lsn_fee_id，避免与第二部分重复
+          AND NOT EXISTS (
+              SELECT 1 FROM t_info_lesson_extra_to_sche ext2
+              WHERE ext2.new_lsn_fee_id = fee.lsn_fee_id
+          )
+        GROUP BY fee.lsn_fee_id, fee.lsn_month, fee.pay_style,
+                 fee.bad_debt_flg, fee.memo, fee.lsn_fee
+
+        UNION ALL
+
+        -- 【第二部分】加课换正课课费坏账
+        -- 原始记录 del_flg=1，lsn_fee_id 对外显示为 new_lsn_fee_id
+        -- 包含两种情况：
+        --   ① 纯加课换正课（该 new_lsn_fee_id 在第一部分被 NOT EXISTS 排除）
+        --   ② 混合场景（同月既有普通计划课又有加课换正课，共用同一个 new_lsn_fee_id）
+        --      此时第一部分被 NOT EXISTS 排除，统一由此处处理，确保只显示一条
+        --
+        -- 【重要业务规则】加课换正课执行后，该课程在业务上已变为"计划课"，因此：
+        --   ① lesson_type 必须固定为 1（计划课），不能读原始加课记录的 lesson_type
+        --      （原始记录的 lesson_type 是加课类型，读取后前端会误显示为"月加课"）
+        --   ② 月课费金额必须使用 ext.new_lsn_fee * 4（换正课后的单价 × 4节/月）
+        --      不能用 fee.lsn_fee（原始加课单价），否则金额仅显示单节课费而非月课费
+        SELECT
+            ext.new_lsn_fee_id      AS lsn_fee_id,
+            fee.lesson_id,
+            ext.new_lsn_fee * 4     AS lsn_fee,         -- 换正课后单价×4，反映月课费总额
+            SUBSTRING(ext.new_scanqr_date, 1, 7) AS lsn_month,
+            fee.pay_style,
+            fee.bad_debt_flg,
+            fee.memo,
+            1                       AS lesson_type,      -- 换正课后已是计划课，固定为1
+            lsn.stu_id,
+            lsn.scanqr_date         AS pay_date,
+            stu.stu_name,
+            sub.subject_name,
+            sub.subject_sub_name,
+            ext.new_lsn_fee         AS subject_price,    -- 换正课后的单节课费单价
+            0   AS lsn_pay,
+            1   AS lsn_count,
+            ''  AS lsn_pay_id,
+            ''  AS bank_name,
+            1   AS advc_flg,
+            1                       AS extra2sche_flg,   -- 加课换正课标识
+            ext.new_scanqr_date     AS new_scanqr_date   -- 换正课日期（用于详情对话框显示）
+        FROM t_info_lesson_fee fee
+        JOIN t_info_lesson_extra_to_sche ext ON fee.lesson_id  = ext.lesson_id
+        JOIN t_info_lesson               lsn ON fee.lesson_id  = lsn.lesson_id
+        JOIN t_mst_student               stu ON lsn.stu_id     = stu.stu_id
+        JOIN v_info_subject_edaban       sub ON lsn.subject_id = sub.subject_id
+                                            AND lsn.subject_sub_id = sub.subject_sub_id
+        WHERE fee.bad_debt_flg = 1
+          AND fee.del_flg      = 1
+          AND LEFT(SUBSTRING(ext.new_scanqr_date, 1, 7), 4) = #{year}
+
+        ORDER BY stu_name, pay_date
+    </select>
+
+    <!--
+        坏账详情取得（按 lsn_fee_id 查询对应的所有课程记录）
+        用于坏账一览点击「详情」按钮时，显示该课费下的所有课程明细。
+        分两部分：
+          ① 普通课费（del_flg=0）：一个lsn_fee_id可对应多条lesson_id（计划课一对多）
+          ② 加课换正课（del_flg=1）：通过new_lsn_fee_id关联，显示换正课日期
+    -->
+    <select id="getBadDebtDetailByFeeId" resultType="com.liu.springboot04web.bean.Kn02F004FeePaid4MobileBean">
+        -- 【第一部分】普通课费下的所有课程记录
+        SELECT
+            fee.lsn_fee_id,
+            lsn.lesson_id,
+            lsn.lesson_type,
+            lsn.stu_id,
+            lsn.scanqr_date     AS pay_date,
+            sub.subject_name,
+            sub.subject_sub_name,
+            fee.lsn_fee         AS subject_price,
+            fee.lsn_month,
+            fee.memo,
+            lsn.class_duration,
+            0                   AS extra2sche_flg,
+            ''                  AS new_scanqr_date
+        FROM t_info_lesson_fee fee
+        JOIN t_info_lesson      lsn ON fee.lesson_id    = lsn.lesson_id
+        JOIN v_info_subject_edaban sub ON lsn.subject_id   = sub.subject_id
+                                      AND lsn.subject_sub_id = sub.subject_sub_id
+        WHERE fee.lsn_fee_id = #{lsnFeeId}
+          AND fee.del_flg    = 0
+
+        UNION ALL
+
+        -- 【第二部分】加课换正课课程记录（原始记录del_flg=1）
+        SELECT
+            ext.new_lsn_fee_id  AS lsn_fee_id,
+            lsn.lesson_id,
+            1                   AS lesson_type,         -- 换正课后已是计划课
+            lsn.stu_id,
+            lsn.scanqr_date     AS pay_date,            -- 原始加课签到日期
+            sub.subject_name,
+            sub.subject_sub_name,
+            ext.new_lsn_fee     AS subject_price,       -- 换正课后单价
+            SUBSTRING(ext.new_scanqr_date, 1, 7) AS lsn_month,
+            fee.memo,
+            lsn.class_duration,
+            1                   AS extra2sche_flg,      -- 加课换正课标识
+            ext.new_scanqr_date AS new_scanqr_date      -- 换正课日期
+        FROM t_info_lesson_fee fee
+        JOIN t_info_lesson_extra_to_sche ext ON fee.lesson_id  = ext.lesson_id
+        JOIN t_info_lesson               lsn ON fee.lesson_id  = lsn.lesson_id
+        JOIN v_info_subject_edaban       sub ON lsn.subject_id = sub.subject_id
+                                            AND lsn.subject_sub_id = sub.subject_sub_id
+        WHERE ext.new_lsn_fee_id = #{lsnFeeId}
+          AND fee.del_flg        = 1
+
+        ORDER BY pay_date
+    </select>
+
+    <!-- 课程明细取得：按lsn_fee_id查询该课费对应的所有实际课程的签到/计划/调课时间，用于学费账单弹窗内展开显示 -->
+    <select id="getLessonDetailByFeeId" resultType="com.liu.springboot04web.bean.Kn02F004FeePaid4MobileBean">
+        SELECT
+            lsn.scanqr_date,
+            lsn.schedual_date,
+            lsn.lsn_adjusted_date
+        FROM t_info_lesson_fee fee
+        JOIN t_info_lesson lsn ON fee.lesson_id = lsn.lesson_id
+        WHERE fee.lsn_fee_id = #{lsnFeeId}
+          AND fee.del_flg    = 0
+        ORDER BY lsn.schedual_date
+    </select>
+
+    <!-- 课程日期批量取得：按课费ID列表批量查询每个课费对应的所有课程上课日期（格式：日/月（星期），逗号+空格拼接），
+         用于课程费用详细画面初期化时展示课费ID与课程的对应关系，方便核对数据。
+         2026-12-22 上课日期按「签到日期 → 调课日期 → 计划排课日期」的顺序取，前面的没有值就用后面的。
+         签到日期scanqr_date是学生实际上课的日期；按课时预支付会给还没签到的课生成课费，这时没有签到日期，要用后面两个。
+         2026-12-22 追加返回firstLessonDate（该课费最早的一节课的上课日期时间），Dao层用它把课费明细按上课日期升序排列。
+         2026-12-22 一条课费只对应一节课时，日期后面加上课时间（例：9/11（Mon）11:00），用来区分同一天的两节课；
+         对应多节课时（按月付费）只显示日期，避免文字太长被截断。
+         JOIN逻辑参考getLessonDetailByFeeId，但改为按lsn_fee_id列表批量查询；新增SQL，不修改任何已有SQL。 -->
+    <select id="getLessonDatesByFeeIds" resultType="java.util.Map">
+        SELECT
+            fee.lsn_fee_id AS lsnFeeId,
+            CONCAT(
+                GROUP_CONCAT(
+                    CONCAT(DAY(fee.lesson_date), '/', MONTH(fee.lesson_date), '（',
+                           ELT(DAYOFWEEK(fee.lesson_date), 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'), '）')
+                    ORDER BY fee.lesson_date SEPARATOR ', '
+                ),
+                IF(COUNT(*) = 1, DATE_FORMAT(MIN(fee.lesson_date), '%H:%i'), '')
+            ) AS lessonDates,
+            DATE_FORMAT(MIN(fee.lesson_date), '%Y-%m-%d %H:%i') AS firstLessonDate
+        FROM (
+            SELECT f.lsn_fee_id,
+                   COALESCE(lsn.scanqr_date, lsn.lsn_adjusted_date, lsn.schedual_date) AS lesson_date
+            FROM t_info_lesson_fee f
+            JOIN t_info_lesson lsn ON f.lesson_id = lsn.lesson_id
+            WHERE f.lsn_fee_id IN
+                <foreach item="lsnFeeId" collection="lsnFeeIds" open="(" separator="," close=")">
+                    #{lsnFeeId}
+                </foreach>
+              AND f.del_flg = 0
+        ) fee
+        GROUP BY fee.lsn_fee_id
+    </select>
+
+    <!-- 课程明细批量取得：按lsn_fee_id列表批量查询每个课费对应的所有实际课程的签到/计划/调课时间，
+         用于学费账单弹窗画面初期化时一次性取得该月所有课费的课程明细，不再懒加载。
+         字段结构参考getLessonDetailByFeeId，额外带上lsn_fee_id用于前端按课费分组；新增SQL，不修改任何已有SQL。 -->
+    <select id="getLessonDetailByFeeIds" resultType="com.liu.springboot04web.bean.Kn02F004FeePaid4MobileBean">
+        SELECT
+            fee.lsn_fee_id,
+            lsn.scanqr_date,
+            lsn.schedual_date,
+            lsn.lsn_adjusted_date
+        FROM t_info_lesson_fee fee
+        JOIN t_info_lesson lsn ON fee.lesson_id = lsn.lesson_id
+        WHERE fee.lsn_fee_id IN
+            <foreach item="lsnFeeId" collection="lsnFeeIds" open="(" separator="," close=")">
+                #{lsnFeeId}
+            </foreach>
+          AND fee.del_flg = 0
+        ORDER BY fee.lsn_fee_id, lsn.schedual_date
+    </select>
 </mapper>

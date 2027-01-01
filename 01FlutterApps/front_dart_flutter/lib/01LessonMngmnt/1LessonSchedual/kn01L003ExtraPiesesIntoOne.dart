@@ -9,6 +9,8 @@ import 'package:intl/intl.dart';
 import '../../../ApiConfig/KnApiConfig.dart';
 import '../../../CommonProcess/customUI/KnAppBar.dart';
 import '../../../CommonProcess/customUI/KnLoadingIndicator.dart';
+import '../../../CommonProcess/customUI/KnDialog.dart';
+import '../../../CommonProcess/KnMsg.dart';
 import '../../Constants.dart';
 import '../../../theme/theme_extensions.dart'; // [Flutter页面主题改造] 2026-01-21 添加主题扩展
 
@@ -26,6 +28,7 @@ class Kn01L003ExtraPicesesBean {
   final int classDuration;
   final int minutesPerLsn;
   final DateTime scanQrDate;
+  final bool badDebtFlg;
 
   Kn01L003ExtraPicesesBean({
     required this.lessonId,
@@ -40,6 +43,7 @@ class Kn01L003ExtraPicesesBean {
     required this.classDuration,
     required this.minutesPerLsn,
     required this.scanQrDate,
+    this.badDebtFlg = false,
   });
 
   factory Kn01L003ExtraPicesesBean.fromJson(Map<String, dynamic> json) {
@@ -67,6 +71,7 @@ class Kn01L003ExtraPicesesBean {
       classDuration: json['classDuration'] ?? 0,
       minutesPerLsn: json['minutesPerLsn'] ?? 0,
       scanQrDate: parsedScanQrDate,
+      badDebtFlg: (json['badDebtFlg'] ?? 0) == 1,
     );
   }
 
@@ -265,8 +270,8 @@ class _Kn01L003ExtraPiesesIntoOneState
       final DateTime? pickedDate = await showDatePicker(
         context: context,
         initialDate: selectedDateTime ?? DateTime.now(),
-        firstDate: DateTime(2020),
-        lastDate: DateTime(2030),
+        firstDate: DateTime(2024, 1, 1),
+        lastDate: DateTime(DateTime.now().year + 1, 12, 31), // 动态取次年年底
         // 移除 locale 参数，让它使用系统默认的本地化设置
         builder: (BuildContext context, Widget? child) {
           return Theme(
@@ -327,23 +332,8 @@ class _Kn01L003ExtraPiesesIntoOneState
         }
       }
     } catch (e) {
-      // 如果日期选择器出现错误，显示错误消息
-      showDialog(
-        // ignore: use_build_context_synchronously
-        context: context,
-        builder: (BuildContext context) {
-          return AlertDialog(
-            title: const Text('提示'),
-            content: const Text('日期选择器出现问题，请稍后重试'),
-            actions: <Widget>[
-              TextButton(
-                child: const Text('确定'),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ],
-          );
-        },
-      );
+      KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+          KnMsg.i.titleError, '日期选择器出现问题，请稍后重试');
     }
   }
 
@@ -355,6 +345,12 @@ class _Kn01L003ExtraPiesesIntoOneState
 
   // 处理拖拽逻辑
   void _onPieceDragged(Kn01L003ExtraPicesesBean piece) {
+    // 坏账课程拦截：坏账课程不允许参与拼凑
+    if (piece.badDebtFlg) {
+      KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+          '坏账课程', '该课程已被处理为坏账，无法参与拼凑。');
+      return;
+    }
     // 如果已经达到100%，禁止继续拖拽
     if (isCompleted) return;
 
@@ -474,40 +470,14 @@ class _Kn01L003ExtraPiesesIntoOneState
 
   // 显示错误对话框
   void _showErrorDialog(String message) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('错误'),
-          content: Text(message),
-          actions: <Widget>[
-            TextButton(
-              child: const Text('确定'),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        );
-      },
-    );
+    KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+        KnMsg.i.titleError, message);
   }
 
   // 显示科目不匹配对话框
   void _showSubjectMismatchDialog() {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('提示'),
-          content: const Text('不同科目的课程不能拼凑，请重新确认。'),
-          actions: <Widget>[
-            TextButton(
-              child: const Text('确定'),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        );
-      },
-    );
+    KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+        KnMsg.i.titleError, '不同科目的课程不能拼凑，请重新确认。');
   }
 
   // 保存并执行加课换正课
@@ -516,21 +486,8 @@ class _Kn01L003ExtraPiesesIntoOneState
 
     // 新增：校验日期时间是否已选择
     if (selectedDateTime == null) {
-      showDialog(
-        context: context,
-        builder: (BuildContext context) {
-          return AlertDialog(
-            title: const Text('提示'),
-            content: const Text('请选择换成整课的日期时间'),
-            actions: <Widget>[
-              TextButton(
-                child: const Text('确定'),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ],
-          );
-        },
-      );
+      KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+          KnMsg.i.titleInputError, '请选择换成整课的日期时间');
       return;
     }
 
@@ -590,21 +547,13 @@ class _Kn01L003ExtraPiesesIntoOneState
 
         // 显示成功提示
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text(
-                '加课换正课执行成功！',
-                style: TextStyle(color: Colors.white),
-              ),
-              backgroundColor: widget.knBgColor, // 使用页面主题色作为背景
-              duration: const Duration(seconds: 3),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              margin: const EdgeInsets.all(16),
-            ),
-          );
+          KnDialog.showSnackBar(context, KnMsg.i.snackLessonConvertSuccess,
+              type: KnSnackType.info, bgColor: widget.knBgColor);
+          // 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加：签到时子科目被纠正的话，后台返回结果报告（含理由）；没有纠正时返回 "sucessd"
+          if (responseBody.isNotEmpty && responseBody != 'sucessd') {
+            KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+                KnMsg.i.titleSignInResult, responseBody);
+          }
         }
       } else {
         throw Exception(responseBody);
@@ -612,21 +561,8 @@ class _Kn01L003ExtraPiesesIntoOneState
     } catch (e) {
       print('Error in _saveAndExecute: $e');
       if (mounted) {
-        showDialog(
-          context: context,
-          builder: (BuildContext context) {
-            return AlertDialog(
-              title: const Text('错误'),
-              content: Text('操作失败: $e'),
-              actions: <Widget>[
-                TextButton(
-                  child: const Text('确定'),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            );
-          },
-        );
+        KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+            KnMsg.i.titleError, '操作失败: $e');
       }
     } finally {
       // 仿照参照代码的风格，无论成功还是失败，都将加载状态设置为false
@@ -730,17 +666,25 @@ class _Kn01L003ExtraPiesesIntoOneState
   }) {
     final isActiveCard = isEnabled && !isDisabled;
 
+    final isBadDebt = piece.badDebtFlg;
+
     return Card(
       elevation: isDragging ? 8 : 2,
       margin: EdgeInsets.zero,
-      color: isDisabled ? Colors.grey[200] : Colors.white,
+      color: isDisabled
+          ? Colors.grey[200]
+          : isBadDebt
+              ? Colors.red.shade50
+              : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
         side: BorderSide(
-          color: isActiveCard
-              ? Colors.green.withOpacity(0.3)
-              : Colors.grey.withOpacity(0.3),
-          width: 1,
+          color: isBadDebt
+              ? Colors.red.shade300
+              : isActiveCard
+                  ? Colors.green.withOpacity(0.3)
+                  : Colors.grey.withOpacity(0.3),
+          width: isBadDebt ? 1.5 : 1,
         ),
       ),
       child: ListTile(
@@ -749,7 +693,11 @@ class _Kn01L003ExtraPiesesIntoOneState
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: isActiveCard ? Colors.green : Colors.grey,
+            color: isBadDebt
+                ? Colors.red.shade300
+                : isActiveCard
+                    ? Colors.green
+                    : Colors.grey,
             borderRadius: BorderRadius.circular(20),
           ),
           child: Center(
@@ -763,20 +711,60 @@ class _Kn01L003ExtraPiesesIntoOneState
             ),
           ),
         ),
-        title: Text(
-          '${piece.subjectName}: ${piece.subjectSubName}',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: isActiveCard ? Colors.black : Colors.grey,
-          ),
+        title: Row(
+          children: [
+            Text(
+              '${piece.subjectName}: ${piece.subjectSubName}',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: isBadDebt
+                    ? Colors.red.shade700
+                    : isActiveCard
+                        ? Colors.black
+                        : Colors.grey,
+              ),
+            ),
+            if (isBadDebt) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  border: Border.all(color: Colors.red.shade300),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.money_off, size: 12, color: Colors.red.shade700),
+                    const SizedBox(width: 3),
+                    Text(
+                      '坏账课程',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.red.shade700,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
         ),
-        subtitle: Text(
-          '扫码日期: ${piece.formattedScanQrDate}',
-          style: TextStyle(
-            fontSize: 12,
-            color: isActiveCard ? Colors.grey[600] : Colors.grey,
-          ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '扫码日期: ${piece.formattedScanQrDate}',
+              style: TextStyle(
+                fontSize: 12,
+                color: isActiveCard ? Colors.grey[600] : Colors.grey,
+              ),
+            ),
+          ],
         ),
         trailing: showRemoveButton
             ? IconButton(
@@ -784,7 +772,10 @@ class _Kn01L003ExtraPiesesIntoOneState
                 onPressed: () => _removePieceFromSelected(piece),
               )
             : isActiveCard
-                ? const Icon(Icons.drag_handle, color: Colors.grey)
+                ? Icon(
+                    isBadDebt ? Icons.block : Icons.drag_handle,
+                    color: isBadDebt ? Colors.red.shade300 : Colors.grey,
+                  )
                 : null,
       ),
     );
@@ -1072,6 +1063,7 @@ class _Kn01L003ExtraPiesesIntoOneState
                   child: isCompleted
                       ? // 进度达到100%时，显示新生成的整课信息 - 使用SingleChildScrollView防止溢出
                       SingleChildScrollView(
+                          padding: const EdgeInsets.only(bottom: 8),
                           child: _buildNewLessonCard(),
                         )
                       : selectedPieces.isEmpty
@@ -1287,13 +1279,13 @@ class _Kn01L003ExtraPiesesIntoOneState
                   children: [
                     // 1区 - 可用零碎课列表
                     Expanded(
-                      flex: isSmallScreen ? 2 : 3, // 小屏幕时减少比例
+                      flex: isSmallScreen ? 2 : 6, // 小屏幕时减少比例
                       child: _buildAvailablePiecesArea(),
                     ),
                     SizedBox(height: isTablet ? 20 : 16),
                     // 2区 - 拖拽目标区域
                     Expanded(
-                      flex: isSmallScreen ? 3 : 2, // 小屏幕时增加比例给拖拽区域
+                      flex: isSmallScreen ? 3 : 5, // 小屏幕时增加比例给拖拽区域
                       child: _buildTargetArea(),
                     ),
                   ],

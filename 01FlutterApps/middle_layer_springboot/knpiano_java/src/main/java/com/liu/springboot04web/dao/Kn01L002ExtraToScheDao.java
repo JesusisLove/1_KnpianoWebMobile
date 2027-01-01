@@ -29,13 +29,8 @@ public class Kn01L002ExtraToScheDao {
     @Autowired
     private Kn01L002LsnMapper kn01L002LsnMapper;
 
-    @Autowired(required = false)
-    private Kn01L002LsnBean knLsn001Bean;
-
     @Autowired
     private Kn02F002FeeMapper knLsnFee001Mapper;
-
-    private TInfoLessonExtraToScheBean tblBean = new TInfoLessonExtraToScheBean();
 
 
     // 手机前端，取得在课学生一览用的加课学生名单
@@ -77,6 +72,10 @@ public class Kn01L002ExtraToScheDao {
     /* 采用事务处理机制 */
     @Transactional
     public void executeExtraToSche(Kn01L002ExtraToScheBean kn01L002ExtraToScheBean) {
+        // 2026-12-27 BUG-20261226-01：每换一节课都新建一份，不能放在方法外面。
+        // 原来放在方法外面，所有人共用同一份，上一节课的「无意义理由」会残留，被写进下一节课。
+        TInfoLessonExtraToScheBean tblBean = new TInfoLessonExtraToScheBean();
+
         // 从画面传过来的lessonId退避到变量中
         String lessonId = kn01L002ExtraToScheBean.getLessonId();
 
@@ -86,7 +85,7 @@ public class Kn01L002ExtraToScheDao {
         float lsnFee = feeBean.getLsnFee();
 
         // ②更新课程表的加课换正课日期(extra_to_dur_date)，更新条件：lesson_id
-        knLsn001Bean = new Kn01L002LsnBean();
+        Kn01L002LsnBean knLsn001Bean = new Kn01L002LsnBean();
         knLsn001Bean.setLessonId(lessonId);
         knLsn001Bean.setExtraToDurDate(kn01L002ExtraToScheBean.getExtraToDurDate());
         kn01L002LsnMapper.updateInfo(knLsn001Bean);
@@ -203,6 +202,31 @@ public class Kn01L002ExtraToScheDao {
                                                         tblBean.getToScheOwnFlg());
     }
 
+    // ===== 以下为批量加课换正课（Web版）新增方法 =====
+
+    // Step1: 按科目查询在课学生
+    public List<Kn01L002ExtraToScheBean> getActiveStudentsBySubject(String subjectId) {
+        return kn01l002ExtraToScheMapper.getActiveStudentsBySubject(subjectId);
+    }
+
+    // Step2: 批量查询多个学生的未消化加课
+    public List<Kn01L002ExtraToScheBean> getBatchUndigestedExtras(List<String> stuIds, String subjectId) {
+        return kn01l002ExtraToScheMapper.getBatchUndigestedExtras(stuIds, subjectId);
+    }
+
+    // Step2: 查询指定学生该科目当年的未签到课程日期（用于下拉快速选择）
+    public List<Kn01L002LsnBean> getUnsignedLessonDates(String stuId, String subjectId) {
+        return kn01l002ExtraToScheMapper.getUnsignedLessonDates(stuId, subjectId);
+    }
+
+    // 批量执行换正课（一次失败全部回滚）
+    @Transactional
+    public void batchExecuteExtraToSche(List<Kn01L002ExtraToScheBean> beanList) {
+        for (Kn01L002ExtraToScheBean bean : beanList) {
+            executeExtraToSche(bean);
+        }
+    }
+
     // 撤销加课换正课处理
     /* 采用事务处理机制 */
     @Transactional
@@ -220,7 +244,13 @@ public class Kn01L002ExtraToScheDao {
         kn01l002ExtraToScheMapper.deleteOldNewLsnFeeId(lessonId);
     }
 
-    /* 再进一步判断该加课是否是有意义的换正课 
+    // 坏账检查：该 lessonId 是否在坏账通缉犯名单中
+    public boolean isBadDebtLesson(String lessonId) {
+        Integer count = kn01l002ExtraToScheMapper.checkBadDebt(lessonId);
+        return count != null && count > 0;
+    }
+
+    /* 再进一步判断该加课是否是有意义的换正课
     * 该学生目前已经上完的计划课和该生预定的年度计划总课时进行比较
     * 如果上完的计划总课时小于预定的年度计划总课时：有意义的换正课，否则是无意义的换正课【无意义理由：年度计划课X节任务已完成，再转正课就会白白浪费这节课时数。】
     * 

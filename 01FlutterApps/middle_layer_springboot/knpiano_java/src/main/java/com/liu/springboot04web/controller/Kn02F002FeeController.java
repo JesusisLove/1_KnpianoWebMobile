@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.liu.springboot04web.bean.Kn02F002FeeBean;
 import com.liu.springboot04web.dao.Kn02F002FeeDao;
@@ -23,8 +24,6 @@ import java.util.stream.Collectors;
 public class Kn02F002FeeController{
     final List<String> knYear; 
     final List<String> knMonth;
-    // 把要付费的学生信息拿到前台画面，给学生下拉列表框做初期化
-    Collection<Kn02F002FeeBean> lsnFeeStuList;
 
     @Autowired
     Kn02F002FeeDao knLsnFee001Dao;
@@ -36,7 +35,6 @@ public class Kn02F002FeeController{
 
         // 初期化月份下拉列表框
         this.knMonth = combListInfo.getMonths();
-        this.lsnFeeStuList = null;
     }
 
     // 【课程费用管理】ボタンをクリックして，全ての情報を表示すること
@@ -51,7 +49,6 @@ public class Kn02F002FeeController{
         
         // 课费一览取得
         Collection<Kn02F002FeeBean> collection = knLsnFee001Dao.getInfoList(year);
-        this.lsnFeeStuList = collection;
         model.addAttribute("infoList",collection);
 
         // 用学生名，在前端页面分Tab页
@@ -60,7 +57,7 @@ public class Kn02F002FeeController{
 
         /* 初始化画面检索部 */
         // 把要付费的学生信息拿到前台画面，给学生下拉列表框做初期化
-        model.addAttribute("lsnfeestuList", lsnFeeStuList);
+        model.addAttribute("lsnfeestuList", collection);
 
         // 年度下拉列表框初期化前台页面
         int currentYear = Year.now().getValue();
@@ -83,7 +80,8 @@ public class Kn02F002FeeController{
         String lsnYear = (String) queryParams.get("selectedyear");
 
         // 🔧 2026-01-08 修复：根据用户选择的年度重新查询学生列表，确保年度联动正确
-        lsnFeeStuList = knLsnFee001Dao.getInfoList(lsnYear);
+        // 2026-12-27 BUG-20261226-01：学生名单每次检索都新建一份，不能放在方法外面，否则两个人同时检索时，会显示成别人查的年度的名单
+        Collection<Kn02F002FeeBean> lsnFeeStuList = knLsnFee001Dao.getInfoList(lsnYear);
 
         // 把画面传来的年和月拼接成yyyy-mm的
         Map<String, Object> params = new HashMap<>();
@@ -189,5 +187,19 @@ public class Kn02F002FeeController{
                                    @PathVariable("currentMonth") String currentMonth) {
         String bankId = knLsnFee001Dao.getLastPaymentBankId(stuId, currentMonth);
         return bankId != null ? bankId : "";
+    }
+
+    // 坏账处理：标记单条课费为坏账（Web课费未支付管理页用）
+    // 兼容两种课费类型：普通课费和加课换正课课费
+    @PostMapping("/kn_lsn_fee_bad_debt/{lsnFeeId}")
+    public String markBadDebt(@PathVariable("lsnFeeId") String lsnFeeId,
+                               @RequestParam String memo,
+                               RedirectAttributes redirectAttributes) {
+        int updated = knLsnFee001Dao.markBadDebt(lsnFeeId, memo);
+        if (updated == 0) {
+            redirectAttributes.addFlashAttribute("errorMsg",
+                "坏账处理失败：找不到对应的课费记录（" + lsnFeeId + "）");
+        }
+        return "redirect:/kn_lsn_unpaid_001_all";
     }
 }

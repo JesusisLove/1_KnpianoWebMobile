@@ -254,16 +254,16 @@ public class Kn02F004UnpaidController {
 
     private boolean inputDataHasError(Kn02F004UnpaidBean knLsnUnPaid001Bean, List<String> msgList) {
         if (knLsnUnPaid001Bean.getLsnPay() <= 0) {
-            msgList.add("请输入実績支払金額。");
+            msgList.add("请输入实际支付金额。");
         }
 
         if (knLsnUnPaid001Bean.getLessonType() == 1 && knLsnUnPaid001Bean.getPayStyle() == 1) {
             if (knLsnUnPaid001Bean.getSubjectPrice() * 4 != knLsnUnPaid001Bean.getLsnPay()) {
-                msgList.add("精算金額和実際精算金額不一致，请重新输入");
+                msgList.add("精算金额和实际精算金额不一致，请重新输入");
             }
         } else {
             if (knLsnUnPaid001Bean.getLsnFee() != knLsnUnPaid001Bean.getLsnPay()) {
-                msgList.add("精算金額和実際精算金額不一致，请重新输入");
+                msgList.add("精算金额和实际精算金额不一致，请重新输入");
             }
         }
 

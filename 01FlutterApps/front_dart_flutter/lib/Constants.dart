@@ -15,6 +15,9 @@ class Constants {
 // 课程表一览页面当前选中日期的这一天课程信息
   static const String lsnInfoByDay = '/liu/mb_kn_lsn_info_by_day';
 
+// [性能优化] 2026-03-02 课程表新潮版：一次性获取一整周的课程数据
+  static const String lsnInfoByWeek = '/liu/mb_kn_lsn_info_by_week';
+
 // 新规排课页面获取系统定义的上课时长
   static const String apiLsnDruationUrl = '/liu/mb_kn_lsn_duration';
 
@@ -22,6 +25,12 @@ class Constants {
   static const String apiLatestSubjectsnUrl = '/liu/mb_kn_latest_subjects';
 
   static const String apiUpdateLessonTime = '/liu/mb_kn_lsn_updatetime';
+
+// [拖拽调课] 2026-03-02 同一天时间调整（更新 schedual_date，不标记为调课）
+  static const String apiUpdateSchedualDate = '/liu/mb_kn_lsn_update_schedualdate';
+
+// [统一调课API] 2026-03-21 Web/Flutter共用 - 服务端自动判断同一天/跨日期
+  static const String apiRescheduleUnified = '/liu/mb_kn_lsn_reschedule_unified';
 
 // 课程表画面一览，课程签到请求
   static const String apiStuLsnSign = '/liu/mb_kn_lsn_001_lsn_sign';
@@ -110,7 +119,7 @@ class Constants {
 // 执行课费预支付处理
   static const String apiExecuteAdvcLsnPay = '/liu/mb_kn_advc_pay_lsn_execute';
 
-// 取得按课时交费学生的科目列表（科目下拉选择器用）
+// 取得学生的按课时支付科目列表（科目下拉选择器用）
   static const String apiAdvcLsnFeePayPerLsnSubjects = '/liu/mb_kn_advc_per_lsn_subjects';
 
 // 取得按课时预支付科目信息
@@ -121,6 +130,24 @@ class Constants {
 
 // 获取学生上一个月支付时使用的银行ID（用于设置默认银行）
   static const String apiDefaultBankId = '/liu/mb_kn_default_bank';
+
+// 坏账处理
+  static const String apiBadDebt       = '/liu/mb_kn_lsn_fee_bad_debt';
+  static const String apiBadDebtUndo   = '/liu/mb_kn_lsn_fee_bad_debt_undo';
+  static const String apiBadDebtList   = '/liu/mb_kn_lsn_fee_bad_debt_list';
+  static const String apiBadDebtDetail = '/liu/mb_kn_lsn_fee_bad_debt_detail';
+
+// 课程明细（学费账单弹窗内展开显示：签到/计划/调课时间）
+  static const String apiLsnFeeLessonDetail = '/liu/mb_kn_lsn_fee_lesson_detail';
+
+// 课程明细批量取得（学费账单弹窗画面初期化时，一次性批量查询该月所有课费的课程明细，POST传lsn_fee_id列表）
+  static const String apiLsnFeeLessonDetailBatch = '/liu/mb_kn_lsn_fee_lesson_detail_batch';
+
+// 取得指定学生的付费方式标志（Entry1智能菜单用）
+  static const String apiPayStyleFlagsByStuId = '/liu/mb_kn_stu_pay_style_flags';
+
+// 取得统一预支付学生一览（含付费方式标志，Entry2用）
+  static const String apiAdvcAllStu = '/liu/mb_kn_advc_all_stu';
 
 // ******* 档案管理模块 *******//
 //.......学生................................................................................
@@ -149,6 +176,9 @@ class Constants {
 // 科目级别一览画面，画面初期化的url请求
   static const String subjectEdaView =
       '/liu/mb_kn_05s003_subject_edabn_by_subid';
+  // 指定年度的所有科目的子科目和标准价格（学生档案新增画面用）
+  static const String subjectEdaViewByYear =
+      '/liu/mb_kn_05s003_subject_edabn_by_year';
 
 // 科目级别新规画面，点击“保存”按钮的url请求
   static const String subjectEdaAdd = '/liu/mb_kn_05s003_subject_edabn';
@@ -158,6 +188,9 @@ class Constants {
 
 // 科目级别一览画面，点击“删除”按钮的url请求
   static const String subjectEdaDelete = '/liu/mb_kn_05s003_subject_edabn';
+
+// 科目一览画面，点击“子科目历史价格”按钮的url请求
+  static const String subjectEdaPriceHistory = '/liu/mb_kn_05s003_subject_edabn_history';
 
 //.......银行................................................................................
 // 银行一览画面，画面初期化的url请求
@@ -215,6 +248,12 @@ class Constants {
 // 手机前端执行学生复学处理，只能是单个执行
   static const String intergStuReturnExecute = '/liu/mb_kn_stu_return';
 
+// 退学前学费查账：取得该学生的未付款课费列表（GET /{stuId}）
+  static const String intergStuFeeCheck = '/liu/mb_kn_stu_fee_check';
+
+// 强行退学：批量标记坏账 + 执行退学（POST /{stuId}）
+  static const String intergStuForceLeave = '/liu/mb_kn_stu_force_leave';
+
 // 获取最新课程信息
   static const String subjectEdaStuAll = '/liu/mb_kn_subject_eda_stu_all';
 
@@ -226,6 +265,9 @@ class Constants {
 
   static const String intergLsnCountingSearch =
       '/liu/mb_kn_lsn_counting_search';
+
+// [年度账单明细] 2026-11-28 年度账单明细（/{year}）
+  static const String intergAnnualBill = '/liu/mb_kn_annual_bill';
 //.......设置................................................................................
 // 设置管理菜单画面，点击“固定排课设置”按钮的url请求
   static const String fixedLsnInfoView = '/liu/mb_kn_fixlsn_001_all';

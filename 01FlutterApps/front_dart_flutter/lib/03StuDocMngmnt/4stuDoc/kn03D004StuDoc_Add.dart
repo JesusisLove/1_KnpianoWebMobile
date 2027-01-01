@@ -5,6 +5,8 @@ import 'dart:convert';
 
 import '../../ApiConfig/KnApiConfig.dart';
 import '../../CommonProcess/customUI/KnAppBar.dart';
+import '../../CommonProcess/customUI/KnDialog.dart';
+import '../../CommonProcess/KnMsg.dart';
 import '../../Constants.dart';
 import '../2subjectBasic/Kn05S003SubjectEdabnBean.dart';
 import '../2subjectBasic/KnSub001Bean.dart';
@@ -34,6 +36,7 @@ class StudentDocumentPage extends StatefulWidget {
 class _StudentDocumentPageState extends State<StudentDocumentPage> {
   final String titleName = "学生档案新增";
   List<KnSub001Bean> subjects = [];
+  List<Kn05S003SubjectEdabnBean> yearSubjectSubs = []; // 调整日期所在年度的所有科目级别
   List<Kn05S003SubjectEdabnBean> subjectSubs = [];
   List<DurationBean>? duration = [];
   KnSub001Bean? selectedSubject;
@@ -45,8 +48,10 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
   double standardPrice = 0.0;
   TextEditingController adjustedPriceController = TextEditingController();
 
-  // 新增：年度计划总课时
-  TextEditingController yearLsnCntController = TextEditingController();
+  // 新增：年度计划总课时（按月付费时默认预填 43）
+  static const String _defaultYearLsnCnt = '43';
+  TextEditingController yearLsnCntController =
+      TextEditingController(text: _defaultYearLsnCnt);
 
   // 新增：月付费相关的控制器
   TextEditingController standardPriceMonthController = TextEditingController();
@@ -59,6 +64,7 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
     final now = DateTime.now();
     adjustmentDate = DateTime(now.year, now.month, 1);
     fetchSubjects();
+    fetchSubjectSubs();
     fetchDurations();
   }
 
@@ -80,25 +86,49 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
     }
   }
 
-  // 获取科目下的科目级别信息，初始化下拉列表框
-  Future<void> fetchSubjectSubs(String subjectId) async {
+  // 获取调整日期所在年度的科目级别和标准价格
+  // 该年度还没有标准价格表时（400），提示用户并清空标准价格
+  Future<void> fetchSubjectSubs() async {
+    final int year = adjustmentDate!.year;
     final String apiUrl =
-        '${KnConfig.apiBaseUrl}${Constants.subjectEdaView}/$subjectId';
+        '${KnConfig.apiBaseUrl}${Constants.subjectEdaViewByYear}/$year';
     final responseSubject = await http.get(Uri.parse(apiUrl));
 
-    if (responseSubject.statusCode == 200) {
-      final decodedBody = utf8.decode(responseSubject.bodyBytes);
-      final List<dynamic> subjectSubsJson = json.decode(decodedBody);
+    // 取得期间画面关闭了，或者又改了年度时，不用这次的结果
+    if (!mounted || adjustmentDate!.year != year) return;
 
-      setState(() {
-        subjectSubs = subjectSubsJson
-            .map((json) => Kn05S003SubjectEdabnBean.fromJson(json))
-            .toList();
-        selectedSubjectSub = null;
-      });
-    } else {
+    final decodedBody = utf8.decode(responseSubject.bodyBytes);
+    setState(() {
+      yearSubjectSubs = responseSubject.statusCode == 200
+          ? (json.decode(decodedBody) as List<dynamic>)
+              .map((json) => Kn05S003SubjectEdabnBean.fromJson(json))
+              .toList()
+          : [];
+      _updateSubjectSubs(selectedSubjectSub?.subjectSubId);
+    });
+
+    if (responseSubject.statusCode == 400) {
+      KnDialog.showInfo(
+        context, widget.knBgColor, widget.knFontColor,
+        KnMsg.i.titleInputError,
+        decodedBody,
+      );
+    } else if (responseSubject.statusCode != 200) {
       throw Exception('Failed to load subject subs');
     }
+  }
+
+  // 按选中的科目更新科目级别下拉列表框和标准价格
+  // subjectSubId：要保持选中的科目级别；该年度没有这个级别时清空
+  void _updateSubjectSubs(String? subjectSubId) {
+    subjectSubs = yearSubjectSubs
+        .where((sub) => sub.subjectId == selectedSubject?.subjectId)
+        .toList();
+    final matched =
+        subjectSubs.where((sub) => sub.subjectSubId == subjectSubId);
+    selectedSubjectSub = matched.isEmpty ? null : matched.first;
+    standardPrice = selectedSubjectSub?.subjectPrice ?? 0.0;
+    _updateStandardPriceMonth();
   }
 
   // 取得学生上1节课的分钟时长，初始化下拉列表框
@@ -186,9 +216,7 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
       onChanged: (KnSub001Bean? newValue) {
         setState(() {
           selectedSubject = newValue;
-          if (newValue != null) {
-            fetchSubjectSubs(newValue.subjectId);
-          }
+          _updateSubjectSubs(null);
         });
       },
     );
@@ -380,8 +408,8 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
                 final DateTime? picked = await showDatePicker(
                   context: context,
                   initialDate: initialDate,
-                  firstDate: DateTime(2025, 1, 1),
-                  lastDate: DateTime(2025, 12, 31),
+                  firstDate: DateTime(2024, 1, 1),
+                  lastDate: DateTime(DateTime.now().year + 1, 12, 31), // 动态取次年年底
                   selectableDayPredicate: (DateTime date) {
                     // 只允许选择每月1号
                     return date.day == 1;
@@ -391,9 +419,14 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
                   helpText: '选择月份', // 修改标题文字为中文
                 );
                 if (picked != null) {
+                  final bool isYearChanged = picked.year != adjustmentDate?.year;
                   setState(() {
                     adjustmentDate = picked;
                   });
+                  // 年度变了，或者该年度还没有标准价格时，重新取得
+                  if (isYearChanged || yearSubjectSubs.isEmpty) {
+                    fetchSubjectSubs();
+                  }
                 }
               },
             ),
@@ -413,6 +446,10 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
                         // 当切换到按月付费时，更新标准价格（月）
                         if (value == 1) {
                           _updateStandardPriceMonth();
+                          // 年度计划总课时为空时预填默认值，不覆盖手动输入
+                          if (yearLsnCntController.text.isEmpty) {
+                            yearLsnCntController.text = _defaultYearLsnCnt;
+                          }
                         } else {
                           // 当切换到课时付费时，清空月付费相关字段
                           standardPriceMonthController.clear();
@@ -435,6 +472,7 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
                         if (value == 0) {
                           standardPriceMonthController.clear();
                           adjustedPriceMonthController.clear();
+                          yearLsnCntController.clear();
                         }
                       });
                     },
@@ -490,6 +528,12 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
             ElevatedButton(
               child: const Text('保存'),
               onPressed: () {
+                // 调整日期所在年度还没有标准价格时，再检查一次并提示，不能保存
+                if (yearSubjectSubs.isEmpty) {
+                  fetchSubjectSubs();
+                  return;
+                }
+
                 List<String> missingFields = [];
 
                 if (selectedSubject == null) {
@@ -504,35 +548,16 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
                 if (selectedDuration == null) {
                   missingFields.add('课程时长');
                 }
+                if (payStyle == 1 && yearLsnCntController.text.isEmpty) {
+                  missingFields.add('年度计划总课时');
+                }
 
                 if (missingFields.isNotEmpty) {
-                  // 显示错误消息，列出具体缺少的字段
-                  showDialog(
-                    context: context,
-                    builder: (BuildContext context) {
-                      return AlertDialog(
-                        title: const Text('输入错误'),
-                        content: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('请填写以下必填项:'),
-                            const SizedBox(height: 10),
-                            ...missingFields
-                                .map((field) => Text('• $field'))
-                                .toList(),
-                          ],
-                        ),
-                        actions: <Widget>[
-                          TextButton(
-                            child: const Text('确定'),
-                            onPressed: () => {
-                              Navigator.of(context).pop(),
-                            },
-                          ),
-                        ],
-                      );
-                    },
+                  // C类：必填项未填写提示
+                  KnDialog.showInfo(
+                    context, widget.knBgColor, widget.knFontColor,
+                    KnMsg.i.titleInputError,
+                    '请填写以下必填项:\n${missingFields.map((f) => '• $f').join('\n')}',
                   );
                 } else {
                   // 所有必填项都已填写，继续保存操作
@@ -552,21 +577,12 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
     if (payStyle == 1 && yearLsnCntController.text.isNotEmpty) {
       // 按月付费且有值
       yearLsnCntValue = int.tryParse(yearLsnCntController.text);
-      if (yearLsnCntValue == null || yearLsnCntValue < 0) {
-        showDialog(
-          context: context,
-          builder: (BuildContext context) {
-            return AlertDialog(
-              title: const Text('输入错误'),
-              content: const Text('请输入有效的年度计划总课时'),
-              actions: <Widget>[
-                TextButton(
-                  child: const Text('确定'),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            );
-          },
+      if (yearLsnCntValue == null || yearLsnCntValue <= 0) {
+        // C类：输入错误提示
+        KnDialog.showInfo(
+          context, widget.knBgColor, widget.knFontColor,
+          KnMsg.i.titleInputError,
+          '请输入有效的年度计划总课时',
         );
         return;
       }
@@ -586,28 +602,13 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
       'yearLsnCnt': yearLsnCntValue, // 年度计划总课时
     };
 
-    try {
-      // 显示进度对话框
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (BuildContext context) {
-          return WillPopScope(
-            onWillPop: () async => false,
-            child: const AlertDialog(
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(),
-                  SizedBox(height: 16),
-                  Text('正在登记学生档案信息...'),
-                ],
-              ),
-            ),
-          );
-        },
-      );
+    // A类：显示进度对话框
+    final dismiss = KnDialog.showLoading(
+      context, widget.knBgColor, widget.knFontColor,
+      KnMsg.i.loadingStuArchiveSave,
+    );
 
+    try {
       final response = await http.post(
         Uri.parse('${KnConfig.apiBaseUrl}${Constants.stuDocInfoSave}'),
         headers: <String, String>{
@@ -616,80 +617,41 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
         body: jsonEncode(data),
       );
 
-      // 关闭进度对话框
-      if (mounted) {
-        Navigator.of(context).pop();
-      }
-
+      dismiss();
       if (response.statusCode == 200) {
-        // 保存成功
-        showDialog(
-          // ignore: use_build_context_synchronously
-          context: context,
-          builder: (BuildContext context) {
-            return AlertDialog(
-              title: const Text('成功'),
-              content: const Text('学生档案已成功保存。'),
-              actions: <Widget>[
-                TextButton(
-                  child: const Text('确定'),
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    // 可以选择返回上一页或清空表单
-                    Navigator.of(context).pop(true); // 关闭当前页面并返回成功标识
-                    // 或者清空表单
-                    resetForm();
-                  },
-                ),
-              ],
-            );
-          },
-        );
+        // C类：成功提示（确定后返回一览画面）
+        if (mounted) {
+          KnDialog.showInfo(
+            context, widget.knBgColor, widget.knFontColor,
+            KnMsg.i.titleSubmitSuccess,
+            KnMsg.i.successStuArchiveSave,
+            onConfirm: () {
+              Navigator.of(context).pop();
+              Navigator.of(context).pop(true);
+              resetForm();
+            },
+          );
+        }
       } else {
-        // 保存失败
-        showDialog(
-          // ignore: use_build_context_synchronously
-          context: context,
-          builder: (BuildContext context) {
-            return AlertDialog(
-              title: const Text('错误'),
-              content: Text('保存失败: ${response.body}'),
-              actions: <Widget>[
-                TextButton(
-                  child: const Text('确定'),
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                  },
-                ),
-              ],
-            );
-          },
-        );
+        // C类：失败提示
+        if (mounted) {
+          KnDialog.showInfo(
+            context, widget.knBgColor, widget.knFontColor,
+            KnMsg.i.titleSubmitFailed,
+            '保存失败: ${response.body}',
+          );
+        }
       }
     } catch (e) {
-      // 关闭进度对话框
+      dismiss();
+      // C类：操作异常提示
       if (mounted) {
-        Navigator.of(context).pop();
+        KnDialog.showInfo(
+          context, widget.knBgColor, widget.knFontColor,
+          KnMsg.i.titleOperationError,
+          '发生错误: $e',
+        );
       }
-      // 捕获网络错误等异常
-      showDialog(
-        // ignore: use_build_context_synchronously
-        context: context,
-        builder: (BuildContext context) {
-          return AlertDialog(
-            title: const Text('错误'),
-            content: Text('发生错误: $e'),
-            actions: <Widget>[
-              TextButton(
-                child: const Text('确定'),
-                onPressed: () {
-                  Navigator.of(context).pop();
-                },
-              ),
-            ],
-          );
-        },
-      );
     }
   }
 
@@ -705,7 +667,7 @@ class _StudentDocumentPageState extends State<StudentDocumentPage> {
       selectedDuration = null;
       standardPrice = 0.0;
       adjustedPriceController.clear();
-      yearLsnCntController.clear(); // 清空年度计划总课时
+      yearLsnCntController.text = _defaultYearLsnCnt; // 重置为默认年度计划总课时
       // 新增：清空月付费相关字段
       standardPriceMonthController.clear();
       adjustedPriceMonthController.clear();

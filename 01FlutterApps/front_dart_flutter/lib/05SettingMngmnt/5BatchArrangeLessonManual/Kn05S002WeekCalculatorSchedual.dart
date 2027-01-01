@@ -6,6 +6,8 @@ import 'dart:convert';
 import '../../ApiConfig/KnApiConfig.dart';
 import '../../CommonProcess/customUI/KnAppBar.dart';
 import '../../CommonProcess/customUI/KnLoadingIndicator.dart'; // Import the custom loading indicator
+import '../../CommonProcess/customUI/KnDialog.dart';
+import '../../CommonProcess/KnMsg.dart';
 import '../../Constants.dart';
 import 'Kn05S002FixedLsnStatusBean.dart';
 import 'package:intl/intl.dart';
@@ -37,6 +39,13 @@ class _Kn05S002WeekCalculatorSchedualState
   List<Kn05S002FixedLsnStatusBean> staticLsnList = [];
   bool _isLoading = false; // Changed variable name to match student list page
 
+  // 获取当前周次（用于列表中过去周次的灰色显示）
+  int get _currentWeek {
+    final now = DateTime.now();
+    final firstDayOfYear = DateTime(now.year, 1, 1);
+    return (now.difference(firstDayOfYear).inDays ~/ 7) + 1;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -59,9 +68,7 @@ class _Kn05S002WeekCalculatorSchedualState
       setState(() {
         _isLoading = false; // Ensure loading is set to false on error
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('加载数据失败：$error')),
-      );
+      KnDialog.showSnackBar(context, '加载数据失败：$error', type: KnSnackType.error);
     });
   }
 
@@ -84,103 +91,70 @@ class _Kn05S002WeekCalculatorSchedualState
     }
   }
 
-  // 显示进度对话框
-  void _showProgressDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return Dialog(
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            child: const Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 20),
-                Text('正在执行排课，请稍候...'),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  // 执行排课
-  Future<void> executeWeeklySchedual(
-      int weekNumber, String startDate, String endDate) async {
-    _showProgressDialog(); // 显示进度对话框
-
+  // 执行排课（内部实现）
+  Future<void> _doExecuteWeeklySchedual(String startDate, String endDate) async {
+    final dismiss = KnDialog.showLoading(context, widget.knBgColor,
+        widget.knFontColor, KnMsg.i.loadingScheduleExecute);
     final String apiUrl =
         '${KnConfig.apiBaseUrl}${Constants.weeklySchedualExcute}/$startDate/$endDate';
     try {
       final response = await http.get(Uri.parse(apiUrl));
-      Navigator.pop(context); // 关闭进度对话框
-
+      dismiss();
       if (response.statusCode == 200) {
-        // Use the new fetch method
-        _fetchWeeklySchedual(); // Modified to use new method
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('排课成功！')),
-        );
+        _fetchWeeklySchedual();
+        KnDialog.showSnackBar(context, '排课成功！', type: KnSnackType.info, bgColor: widget.knBgColor);
       } else {
         throw Exception('Failed to execute weekly schedual');
       }
     } catch (e) {
-      Navigator.pop(context); // 确保错误时也关闭进度对话框
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('排课失败：$e')),
-      );
+      dismiss();
+      KnDialog.showSnackBar(context, '排课失败：$e', type: KnSnackType.error);
     }
+  }
+
+  // 执行排课（始终弹出确认框）
+  void executeWeeklySchedual(
+      int weekNumber, String startDate, String endDate) {
+    KnDialog.showConfirm(
+      context,
+      widget.knBgColor,
+      widget.knFontColor,
+      KnMsg.i.titleScheduleConfirm,
+      '确定要执行第${weekNumber.toString().padLeft(2, '0')}周的排课吗？',
+      onConfirm: () async {
+        await _doExecuteWeeklySchedual(startDate, endDate);
+      },
+    );
   }
 
   // 撤销排课
   Future<void> cancelWeeklySchedual(
       int weekNumber, String startDate, String endDate) async {
-    _showProgressDialog(); // 显示进度对话框
+    final dismiss = KnDialog.showLoading(context, widget.knBgColor,
+        widget.knFontColor, KnMsg.i.loadingScheduleExecute);
 
     final String apiUrl =
         '${KnConfig.apiBaseUrl}${Constants.weeklySchedualCancel}/$startDate/$endDate/$weekNumber';
     try {
       final response = await http.get(Uri.parse(apiUrl));
-      Navigator.pop(context); // 关闭进度对话框
+      dismiss();
 
       if (response.statusCode == 200) {
         final responseBody = utf8.decode(response.bodyBytes);
         if (responseBody == "ok") {
-          _fetchWeeklySchedual(); // 刷新页面
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('撤销成功！')),
-          );
+          _fetchWeeklySchedual();
+          KnDialog.showSnackBar(context, KnMsg.i.snackUndoSuccess,
+              type: KnSnackType.info, bgColor: widget.knBgColor);
         } else {
-          // 显示错误消息
-          showDialog(
-            context: context,
-            builder: (BuildContext context) {
-              return AlertDialog(
-                title: const Text('撤销失败'),
-                content: Text(responseBody),
-                actions: <Widget>[
-                  TextButton(
-                    child: const Text('确定'),
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                ],
-              );
-            },
-          );
+          KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+              KnMsg.i.titleError, responseBody);
         }
       } else {
         throw Exception('Failed to cancel weekly schedual');
       }
     } catch (e) {
-      Navigator.pop(context); // 确保错误时也关闭进度对话框
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('撤销失败：$e')),
-      );
+      dismiss();
+      KnDialog.showSnackBar(context, '撤销失败：$e', type: KnSnackType.error);
     }
   }
 
@@ -280,25 +254,33 @@ class _Kn05S002WeekCalculatorSchedualState
                         ),
                         itemBuilder: (context, index) {
                           final item = staticLsnList[index];
+                          final isPast = item.weekNumber < _currentWeek;
+                          final textColor =
+                              isPast ? Colors.grey : Colors.black87;
+                          final schedualBtnColor =
+                              isPast ? Colors.grey : Colors.blue;
                           return ListTile(
                             title: Row(
                               children: [
                                 Expanded(
                                     child: Text(
                                         '第${item.weekNumber.toString().padLeft(2, '0')}周',
-                                        textAlign: TextAlign.center)),
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(color: textColor))),
                                 Expanded(
                                     child: Text(formatDate(item.startWeekDate),
-                                        textAlign: TextAlign.center)),
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(color: textColor))),
                                 Expanded(
                                     child: Text(formatDate(item.endWeekDate),
-                                        textAlign: TextAlign.center)),
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(color: textColor))),
                                 Expanded(
                                   child: Center(
                                     child: item.fixedStatus == 0
                                         ? _buildButton(
                                             '排课',
-                                            Colors.blue,
+                                            schedualBtnColor,
                                             () => executeWeeklySchedual(
                                                 item.weekNumber,
                                                 item.startWeekDate,

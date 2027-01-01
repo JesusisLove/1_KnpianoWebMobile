@@ -6,6 +6,8 @@ import 'dart:convert';
 
 import '../../ApiConfig/KnApiConfig.dart';
 import '../../CommonProcess/customUI/KnAppBar.dart';
+import '../../CommonProcess/customUI/KnDialog.dart';
+import '../../CommonProcess/KnMsg.dart';
 import '../../Constants.dart';
 import '../../theme/theme_extensions.dart'; // [Flutter页面主题改造] 2026-01-21 添加主题扩展
 import 'Kn03D003StubnkBean.dart';
@@ -178,36 +180,13 @@ class _BankStuPageViewState extends State<BankStuPageView> {
             IconButton(
               icon: const Icon(Icons.delete, color: Colors.red),
               onPressed: () async {
-                // [Flutter页面主题改造] 2026-01-21 使用主题字体样式
-                showDialog(
-                  context: context,
-                  builder: (BuildContext context) {
-                    return AlertDialog(
-                      title: Text('删除确认',
-                          style: KnElementTextStyle.dialogTitle(context,
-                              color: Constants.stuDocThemeColor)),
-                      content: Text('确定要删除【${bankStu.stuName}】吗？',
-                          style: KnElementTextStyle.dialogContent(context)),
-                      actions: <Widget>[
-                        TextButton(
-                          child: Text('取消',
-                              style: KnElementTextStyle.buttonText(context,
-                                  color: Colors.red)),
-                          onPressed: () {
-                            Navigator.of(context).pop(); // 关闭对话框
-                          },
-                        ),
-                        TextButton(
-                          child: Text('确定',
-                              style: KnElementTextStyle.buttonText(context,
-                                  color: Constants.stuDocThemeColor)),
-                          onPressed: () {
-                            _deletebankStuBan(bankStu.bankId, bankStu.stuId);
-                            Navigator.of(context).pop(); // 关闭对话框
-                          },
-                        ),
-                      ],
-                    );
+                // B类：删除确认对话框
+                KnDialog.showConfirm(
+                  context, widget.knBgColor, widget.knFontColor,
+                  KnMsg.i.titleDeleteConfirm,
+                  KnMsg.i.confirmBankDelete.replaceFirst('%s', bankStu.stuName),
+                  onConfirm: () async {
+                    _deletebankStuBan(bankStu.bankId, bankStu.stuId);
                   },
                 );
               },
@@ -233,39 +212,25 @@ class _BankStuPageViewState extends State<BankStuPageView> {
         if (response.statusCode == 200) {
           reloadData();
         } else {
-          showDialog(
-            context: context,
-            builder: (BuildContext context) {
-              return AlertDialog(
-                title: const Text('删除失败'),
-                content: Text(response.body),
-                actions: <Widget>[
-                  TextButton(
-                    child: const Text('确定'),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              );
-            },
-          );
+          // C类：删除失败提示
+          if (mounted) {
+            KnDialog.showInfo(
+              context, widget.knBgColor, widget.knFontColor,
+              KnMsg.i.titleOperationError,
+              response.body,
+            );
+          }
         }
       });
     } catch (e) {
-      showDialog(
-        context: context,
-        builder: (BuildContext context) {
-          return AlertDialog(
-            title: const Text('网络异常'),
-            content: const Text('无法连接到服务器'),
-            actions: <Widget>[
-              TextButton(
-                child: const Text('确定'),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ],
-          );
-        },
-      );
+      // C类：网络异常提示
+      if (mounted) {
+        KnDialog.showInfo(
+          context, widget.knBgColor, widget.knFontColor,
+          KnMsg.i.titleOperationError,
+          '无法连接到服务器',
+        );
+      }
     }
   }
 

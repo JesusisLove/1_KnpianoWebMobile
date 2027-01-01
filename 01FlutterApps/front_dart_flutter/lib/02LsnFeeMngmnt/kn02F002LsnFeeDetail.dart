@@ -13,6 +13,8 @@ import 'Kn02F003AdvcLsnFeePayPage.dart';
 import 'Kn02F004AdvcLsnFeePayPerLsnPage.dart';
 import 'Kn02F003LsnPay.dart';
 import '../CommonProcess/customUI/KnLoadingIndicator.dart';
+import '../CommonProcess/customUI/KnDialog.dart';
+import '../CommonProcess/KnMsg.dart';
 
 // ignore: must_be_immutable
 class LsnFeeDetail extends StatefulWidget {
@@ -49,6 +51,9 @@ class _LsnFeeDetailState extends State<LsnFeeDetail> {
       ValueNotifier([]);
   // 添加一个加载状态变量
   bool _isLoading = false;
+  // 付费方式标志（智能菜单用）
+  bool _hasMonthlySubjects = false;
+  bool _hasPerLsnSubjects = false;
 
   @override
   void initState() {
@@ -58,6 +63,7 @@ class _LsnFeeDetailState extends State<LsnFeeDetail> {
     _stuNameController = TextEditingController(text: widget.stuName);
     widget.pagePath = '${widget.pagePath} >> $titleName';
     fetchFeeDetails();
+    _fetchPayStyleFlags();
   }
 
   @override
@@ -100,6 +106,27 @@ class _LsnFeeDetailState extends State<LsnFeeDetail> {
         _isLoading = false; // 确保任何异常情况下都会结束加载状态
       });
       // 可以在这里添加错误提示逻辑
+    }
+  }
+
+  // 取得该学生的付费方式标志（智能菜单用）
+  Future<void> _fetchPayStyleFlags() async {
+    try {
+      final res = await http.get(Uri.parse(
+          '${KnConfig.apiBaseUrl}${Constants.apiPayStyleFlagsByStuId}/${widget.stuId}'));
+      if (res.statusCode == 200) {
+        final data = json.decode(utf8.decode(res.bodyBytes));
+        setState(() {
+          _hasMonthlySubjects = (data['hasMonthly'] == 1);
+          _hasPerLsnSubjects = (data['hasPerLsn'] == 1);
+        });
+      }
+    } catch (e) {
+      // 获取失败时两个选项都显示（保守处理）
+      setState(() {
+        _hasMonthlySubjects = true;
+        _hasPerLsnSubjects = true;
+      });
     }
   }
 
@@ -205,47 +232,53 @@ class _LsnFeeDetailState extends State<LsnFeeDetail> {
             icon: Icon(Icons.more_horiz, color: widget.knFontColor),
             onSelected: (String result) async {
               if (result == 'prepay') {
-                final bool? success = await Navigator.push<bool>(
-                    context,
-                    MaterialPageRoute(
-                        builder: (context) => Kn02F003AdvcLsnFeePayPage(
-                              stuId: widget.stuId,
-                              stuName: widget.stuName,
-                              knBgColor: widget.knBgColor,
-                              knFontColor: widget.knFontColor,
-                              pagePath: widget.pagePath,
-                              selectedYear: selectedYear,
-                            )));
+                final bool? success = await showDialog<bool>(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (context) => Kn02F003AdvcLsnFeePayPage(
+                          stuId: widget.stuId,
+                          stuName: widget.stuName,
+                          knBgColor: widget.knBgColor,
+                          knFontColor: widget.knFontColor,
+                          pagePath: widget.pagePath,
+                          selectedYear: selectedYear,
+                        ));
                 if (success == true) {
                   fetchFeeDetails();
                 }
               } else if (result == 'prepay_per_lsn') {
-                final bool? success = await Navigator.push<bool>(
-                    context,
-                    MaterialPageRoute(
-                        builder: (context) => Kn02F004AdvcLsnFeePayPerLsnPage(
-                              stuId: widget.stuId,
-                              stuName: widget.stuName,
-                              knBgColor: widget.knBgColor,
-                              knFontColor: widget.knFontColor,
-                              pagePath: widget.pagePath,
-                              selectedYear: selectedYear,
-                            )));
+                final bool? success = await showDialog<bool>(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (context) => Kn02F004AdvcLsnFeePayPerLsnPage(
+                          stuId: widget.stuId,
+                          stuName: widget.stuName,
+                          knBgColor: widget.knBgColor,
+                          knFontColor: widget.knFontColor,
+                          pagePath: widget.pagePath,
+                          selectedYear: selectedYear,
+                        ));
                 if (success == true) {
                   fetchFeeDetails();
                 }
               }
             },
-            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-              const PopupMenuItem<String>(
-                value: 'prepay',
-                child: Text('预支付学费（按月）'),
-              ),
-              const PopupMenuItem<String>(
-                value: 'prepay_per_lsn',
-                child: Text('预支付学费（按课时）'),
-              ),
-            ],
+            itemBuilder: (BuildContext context) {
+              final items = <PopupMenuEntry<String>>[];
+              if (_hasMonthlySubjects) {
+                items.add(const PopupMenuItem<String>(
+                  value: 'prepay',
+                  child: Text('预支付学费（按月）'),
+                ));
+              }
+              if (_hasPerLsnSubjects) {
+                items.add(const PopupMenuItem<String>(
+                  value: 'prepay_per_lsn',
+                  child: Text('预支付学费（按课时）'),
+                ));
+              }
+              return items;
+            },
           ),
         ],
       ),
@@ -410,42 +443,38 @@ class MonthLineItem extends StatelessWidget {
                 ),
                 PopupMenuButton<String>(
                   onSelected: (String result) {
-                    if (result == 'record' || result == 'view') {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => Kn02F003LsnPay(
-                            monthData: monthData,
-                            isAllPaid: isAllPaid,
-                            knBgColor: knBgColor,
-                            knFontColor: knFontColor,
-                            pagePath: pagePath,
-                          ),
+                    if (result == 'record') {
+                      // [UI改善] 2026-03-06 页面迁移改为 showDialog 弹窗形式
+                      showDialog<bool>(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (context) => Kn02F003LsnPay(
+                          monthData: monthData,
+                          isAllPaid: isAllPaid,
+                          knBgColor: knBgColor,
+                          knFontColor: knFontColor,
+                          pagePath: pagePath,
                         ),
-                      ).then((value) {
+                      ).then((_) {
                         fetchFeeDetails();
                       });
                     }
                   },
                   itemBuilder: (BuildContext context) =>
                       <PopupMenuEntry<String>>[
-                    if (!isAllPaid)
-                      const PopupMenuItem<String>(
-                        value: 'record',
-                        child: Text('学费记账'),
-                      ),
-                    if (isAllPaid)
-                      const PopupMenuItem<String>(
-                        value: 'view',
-                        child: Text('学费查看'),
-                      ),
+                    // [动作调整] 2026-03-07 始终显示「学费记账」，全部已付时禁用
+                    PopupMenuItem<String>(
+                      value: 'record',
+                      enabled: !isAllPaid,
+                      child: const Text('学费记账'),
+                    ),
                   ],
                   icon: Icon(Icons.more_vert, color: knBgColor),
                 ),
               ],
             ),
           ),
-          ...monthData.map((item) => _buildLessonItem(item, isAdvancePay)),
+          ...monthData.map((item) => _buildLessonItem(item, isAdvancePay, context)),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -472,7 +501,7 @@ class MonthLineItem extends StatelessWidget {
     );
   }
 
-  Widget _buildLessonItem(Kn02F002FeeBean item, bool isAdvancePay) {
+  Widget _buildLessonItem(Kn02F002FeeBean item, bool isAdvancePay, BuildContext context) {
     String lessonTypeText = '';
     String lsnFeeText = '时课费';
     switch (item.lessonType) {
@@ -499,17 +528,34 @@ class MonthLineItem extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        '${item.subjectName} - $lessonTypeText',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: item.ownFlg == 1 ? Colors.grey : knBgColor,
-                          decoration: item.ownFlg == 1
-                              ? TextDecoration.lineThrough
-                              : TextDecoration.none,
-                        ),
+                    Text(
+                      '${item.subjectName} - $lessonTypeText',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: item.ownFlg == 1 ? Colors.grey : knBgColor,
+                        decoration: item.ownFlg == 1
+                            ? TextDecoration.lineThrough
+                            : TextDecoration.none,
                       ),
+                    ),
+                    // 该课费ID对应的课程上课日期（一对多时逗号拼接），显示在科目名称和支付信息之间的空白区域，便于核对课费ID与课程的对应关系
+                    Expanded(
+                      child: (item.lessonDates != null &&
+                              item.lessonDates!.isNotEmpty)
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Text(
+                                item.lessonDates!,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey,
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
                     ),
                     // 如果有支付日期且不为空，显示支付日期和银行名称
                     if (item.payDate != null && item.payDate!.isNotEmpty)
@@ -568,7 +614,175 @@ class MonthLineItem extends StatelessWidget {
                 ),
               ),
             ),
+          // 未支付的课程行追加坏账菜单
+          if (item.ownFlg == 0)
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_horiz, size: 18, color: Colors.grey),
+              onSelected: (value) async {
+                if (value == 'bad_debt') {
+                  final memo = await showDialog<String>(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (_) => _BadDebtMemoDialog(
+                      subjectName: item.subjectName,
+                      lsnMonth: item.lsnMonth,
+                      knBgColor: knBgColor,
+                      knFontColor: knFontColor,
+                    ),
+                  );
+                  if (memo == null) return;
+                  final uri = Uri.parse(
+                    '${KnConfig.apiBaseUrl}${Constants.apiBadDebt}/${item.lsnFeeId}',
+                  ).replace(queryParameters: {'memo': memo});
+                  final res = await http.put(uri);
+                  if (res.statusCode == 200 && context.mounted) {
+                    KnDialog.showSnackBar(context, KnMsg.i.snackBadDebtMark, type: KnSnackType.info, bgColor: knBgColor);
+                    fetchFeeDetails();
+                  }
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem<String>(
+                  value: 'bad_debt',
+                  child: Text('坏账处理',
+                      style: TextStyle(color: Colors.red)),
+                ),
+              ],
+            ),
         ],
+      ),
+    );
+  }
+}
+
+class _BadDebtMemoDialog extends StatefulWidget {
+  final String subjectName;
+  final String lsnMonth;
+  final Color knBgColor;
+  final Color knFontColor;
+
+  const _BadDebtMemoDialog({
+    required this.subjectName,
+    required this.lsnMonth,
+    required this.knBgColor,
+    required this.knFontColor,
+  });
+
+  @override
+  State<_BadDebtMemoDialog> createState() => _BadDebtMemoDialogState();
+}
+
+class _BadDebtMemoDialogState extends State<_BadDebtMemoDialog> {
+  final TextEditingController _memoController = TextEditingController();
+  bool _showTextField = true;
+  bool _showError = false;
+
+  @override
+  void dispose() {
+    _memoController.dispose();
+    super.dispose();
+  }
+
+  void _onConfirm() {
+    if (_memoController.text.trim().isEmpty) {
+      setState(() {
+        _showTextField = false;
+        _showError = true;
+      });
+      Future.delayed(const Duration(seconds: 3), () {
+        if (mounted) {
+          setState(() {
+            _showTextField = true;
+            _showError = false;
+          });
+        }
+      });
+      return;
+    }
+    Navigator.pop(context, _memoController.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      clipBehavior: Clip.antiAlias,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: double.infinity,
+              color: widget.knBgColor,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.warning_amber_rounded,
+                      color: widget.knFontColor, size: 22),
+                  const SizedBox(width: 8),
+                  Text(
+                    '坏账处理确认',
+                    style: TextStyle(
+                      color: widget.knFontColor,
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '确定将「${widget.subjectName}」（${widget.lsnMonth}）标记为坏账吗？\n'
+                    '标记后该课费将不计入应收收入。',
+                  ),
+                  const SizedBox(height: 12),
+                  if (_showTextField)
+                    TextField(
+                      controller: _memoController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: '坏账理由（必填）',
+                        border: OutlineInputBorder(),
+                        hintText: '请输入坏账处理理由',
+                      ),
+                    ),
+                  if (_showError)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text(
+                        '请务必填写理由才可以执行坏账操作！',
+                        style: TextStyle(color: Colors.red, fontSize: 13),
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, null),
+                        child: const Text('取消'),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: _onConfirm,
+                        child: const Text('确定',
+                            style: TextStyle(color: Colors.red)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

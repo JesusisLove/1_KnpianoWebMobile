@@ -4,7 +4,7 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.liu.springboot04web.mapper.Kn02F004AdvcLsnFeePayPerLsnMapper">
 
-    <!-- 取得按课时交费的学生列表（pay_style = 0） -->
+    <!-- 取得有按课时支付科目的学生列表（pay_style = 0） -->
     <select id="getAdvcFeePayPerLsnStuInfo" resultType="com.liu.springboot04web.bean.Kn02F004AdvcLsnFeePayPerLsnBean">
         WITH StuDoc AS(
             SELECT *
@@ -71,13 +71,16 @@
     </select>
 
     <!-- 获得该生按课时交费的科目信息和推算的排课日期（含处理模式A/B/C判定） -->
+    <!-- 2026-12-18 按课时预支付改善（勾选式）：追加参数 newCount（新课的节数，NULL = 自动推算） -->
+    <!-- 2026-12-22 按课时预支付改善（勾选式）：lessonCount 以半节为单位，jdbcType 由 INTEGER 改为 DECIMAL -->
     <select id="getAdvcFeePayPerLsnInfo" statementType="CALLABLE" resultType="com.liu.springboot04web.bean.Kn02F004AdvcLsnFeePayPerLsnBean">
         {call sp_get_advc_pay_per_lsn_subjects_and_schedual_info (
             #{stuId,         mode=IN, jdbcType=VARCHAR},
             #{yearMonth,     mode=IN, jdbcType=VARCHAR},
-            #{lessonCount,   mode=IN, jdbcType=INTEGER},
+            #{lessonCount,   mode=IN, jdbcType=DECIMAL},
             #{subjectId,     mode=IN, jdbcType=VARCHAR},
-            #{subjectSubId,  mode=IN, jdbcType=VARCHAR}
+            #{subjectSubId,  mode=IN, jdbcType=VARCHAR},
+            #{newCount,      mode=IN, jdbcType=INTEGER}
         )}
     </select>
 
@@ -97,7 +100,7 @@
         </where>
     </select>
 
-    <!-- 按课时交费学生的预支付历史记录查询 -->
+    <!-- 按课时支付科目的预支付历史记录查询 -->
     <select id="getAdvcFeePaidPerLsnInfoByCondition" resultType="com.liu.springboot04web.bean.Kn02F004AdvcLsnFeePayPerLsnBean">
         SELECT
             advc.lesson_id,
@@ -162,6 +165,7 @@
             #{lsnSeqCode,               mode=IN, jdbcType=VARCHAR},
             #{feeSeqCode,               mode=IN, jdbcType=VARCHAR},
             #{paySeqCode,               mode=IN, jdbcType=VARCHAR},
+            #{payDate,                  mode=IN, jdbcType=DATE},
             #{previewJson,              mode=IN, jdbcType=VARCHAR},
             #{paramMap.result,          mode=OUT, jdbcType=INTEGER}
         )}

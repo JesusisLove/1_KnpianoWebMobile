@@ -1,5 +1,6 @@
 package com.liu.springboot04web.controller;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -100,23 +102,36 @@ public class Kn04I004BatchLsnSignController {
 
     // 执行批量签到处理
     @PostMapping("/kn_batch_lesson_signin")
-    public String batchLessonSignin(@RequestParam("signinData") String signinData, 
-                                Model model) {
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正开始 */
+    // 原因：签到时子科目被纠正的话，要在签到后的画面上显示结果报告（含理由），追加 RedirectAttributes 参数。
+    // public String batchLessonSignin(@RequestParam("signinData") String signinData,
+    //                             Model model) {
+    public String batchLessonSignin(@RequestParam("signinData") String signinData,
+                                Model model,
+                                RedirectAttributes redirectAttributes) {
+        List<String> signResultMessages = new ArrayList<>();
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正结束 */
         try {
             // 解析JSON数据
             ObjectMapper mapper = new ObjectMapper();
-            List<TabSigninData> tabDataList = mapper.readValue(signinData, 
+            List<TabSigninData> tabDataList = mapper.readValue(signinData,
                 new TypeReference<List<TabSigninData>>(){});
-            
+
             // 处理签到逻辑
             for (TabSigninData tabData : tabDataList) {
                 for (LessonSigninData lesson : tabData.getLessons()) {
                     if (lesson.getSelected() == 1) {
                         // 拿到该课程信息
                         Kn01L002LsnBean knLsn001Bean = knLsn001Dao.getInfoById(lesson.getLessonId());
-                        
+
                         // 执行签到
-                        knLsn001Dao.excuteSign(knLsn001Bean);
+                        /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正开始 */
+                        // knLsn001Dao.excuteSign(knLsn001Bean);
+                        String signResultMessage = knLsn001Dao.excuteSign(knLsn001Bean);
+                        if (signResultMessage != null) {
+                            signResultMessages.add(signResultMessage);
+                        }
+                        /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正结束 */
 
                     } else if (!lesson.getRemark().isEmpty()) {
                         // 只更新备注
@@ -126,6 +141,10 @@ public class Kn04I004BatchLsnSignController {
             }
             
             model.addAttribute("message", "批量签到成功！");
+            /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加：子科目被纠正的课的结果报告 */
+            if (!signResultMessages.isEmpty()) {
+                redirectAttributes.addFlashAttribute("signResultMessages", signResultMessages);
+            }
             return "redirect:/kn_stu_lsn_sign"; // 返回列表页
                 
         } catch (Exception e) {

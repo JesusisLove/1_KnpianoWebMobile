@@ -9,6 +9,8 @@ import com.liu.springboot04web.bean.Kn02F004AdvcLsnFeePayPerLsnBean;
 import com.liu.springboot04web.constant.KNConstant;
 import com.liu.springboot04web.mapper.Kn02F004AdvcLsnFeePayPerLsnMapper;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -31,10 +33,12 @@ public class Kn02F004AdvcLsnFeePayPerLsnDao {
         return kn02F004Mapper.getAdvcFeePayPerLsnSubjectsByStuId(stuId);
     }
 
+    // 2026-12-18 按课时预支付改善（勾选式）：追加参数 newCount（新课的节数，null = 自动推算）
+    // 2026-12-22 按课时预支付改善（勾选式）：lessonCount 以半节为单位，由 Integer 改为 BigDecimal
     public List<Kn02F004AdvcLsnFeePayPerLsnBean> getAdvcFeePayPerLsnInfo(String stuId, String yearMonth,
-                                                                          Integer lessonCount, String subjectId,
-                                                                          String subjectSubId) {
-        return kn02F004Mapper.getAdvcFeePayPerLsnInfo(stuId, yearMonth, lessonCount, subjectId, subjectSubId);
+                                                                          BigDecimal lessonCount, String subjectId,
+                                                                          String subjectSubId, Integer newCount) {
+        return kn02F004Mapper.getAdvcFeePayPerLsnInfo(stuId, yearMonth, lessonCount, subjectId, subjectSubId, newCount);
     }
 
     public List<Kn02F004AdvcLsnFeePayPerLsnBean> getAdvcFeePaidPerLsnInfoByCondition(String stuId,
@@ -59,7 +63,7 @@ public class Kn02F004AdvcLsnFeePayPerLsnDao {
      * 执行按课时预支付处理
      * @param bean 包含学生、科目、银行等基本信息
      * @param previewJson Preview SP 返回的结果 JSON 字符串
-     * @return 执行结果 (1=成功, 0=失败)
+     * @return 执行结果 (0=成功, 0以外=失败)
      */
     public Integer executeAdvcLsnFeePayPerLesson(Kn02F004AdvcLsnFeePayPerLsnBean bean, String previewJson) {
         SqlSession session = sqlSessionFactory.openSession();
@@ -80,6 +84,8 @@ public class Kn02F004AdvcLsnFeePayPerLsnDao {
                 KNConstant.CONSTANT_KN_LSN_SEQ,
                 KNConstant.CONSTANT_KN_LSN_FEE_SEQ,
                 KNConstant.CONSTANT_KN_LSN_PAY_SEQ,
+                // 2026-12-23 预支付入账日期：没有填写时用当天日期
+                bean.getPayDate() != null ? bean.getPayDate() : LocalDate.now(),
                 previewJson,
                 paramMap
             );

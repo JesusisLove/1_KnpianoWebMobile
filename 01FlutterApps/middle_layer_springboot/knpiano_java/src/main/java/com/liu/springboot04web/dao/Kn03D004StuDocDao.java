@@ -90,6 +90,16 @@ public class Kn03D004StuDocDao implements InterfaceKnPianoDao {
         return knStudoc001Mapper.getLsnPrice(stuId, subjectId, subjectSubId);
     }
 
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加开始 */
+    // 按排课日期，取得这节课所在的档案钢琴级别价格区间的档案（子科目和价格）
+    // 条件只用学生、科目、排课日期，不用课程表的子科目（课程表的子科目可能是错的）
+    public Kn03D004StuDocBean getLsnPriceBySchedualDate(String stuId,
+                                                        String subjectId,
+                                                        Date schedualDate) {
+        return knStudoc001Mapper.getLsnPriceBySchedualDate(stuId, subjectId, schedualDate);
+    }
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加结束 */
+
     // 获取所有学生最新正在上课的科目信息
     public List<Kn03D004StuDocBean> getLatestSubjectList() {
         List<Kn03D004StuDocBean> list = knStudoc001Mapper.getLatestSubjectList();

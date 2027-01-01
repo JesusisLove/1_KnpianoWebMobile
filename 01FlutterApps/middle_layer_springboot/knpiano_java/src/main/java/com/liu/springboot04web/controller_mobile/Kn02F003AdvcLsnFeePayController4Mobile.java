@@ -31,6 +31,21 @@ public class Kn02F003AdvcLsnFeePayController4Mobile {
     Kn03D003StubnkDao kn05S002StubnkDao;
 
 
+    // 取得指定学生的付费方式标志（Entry1智能菜单用）
+    @GetMapping("/mb_kn_stu_pay_style_flags/{stuId}")
+    public ResponseEntity<Kn02F003AdvcLsnFeePayBean> getPayStyleFlags(@PathVariable("stuId") String stuId) {
+        Kn02F003AdvcLsnFeePayBean flags = kn02F003LsnFeeAdvcPayDao.getPayStyleFlagsByStuId(stuId);
+        return ResponseEntity.ok(flags);
+    }
+
+    // 取得统一预支付学生一览（含付费方式标志，Entry2用）
+    // 注：year参数为了与前端StudentNameMenuCommon.dart统一接口格式而添加，实际SQL查询不使用年度条件
+    @GetMapping("/mb_kn_advc_all_stu/{year}")
+    public ResponseEntity<List<Kn02F003AdvcLsnFeePayBean>> getAllAdvPayStudents(@PathVariable("year") String year) {
+        List<Kn02F003AdvcLsnFeePayBean> list = kn02F003LsnFeeAdvcPayDao.getAllAdvPayStudentsWithPayStyleFlags();
+        return ResponseEntity.ok(list);
+    }
+
     //取得当前在课学生名单列表
     // 注：year参数为了与前端StudentNameMenuCommon.dart统一接口格式而添加，实际SQL查询不使用年度条件
     @GetMapping("/mb_kn_advc_cur_stu/{year}")
@@ -79,7 +94,13 @@ public class Kn02F003AdvcLsnFeePayController4Mobile {
             // 确认是否重复预支付
             if (!hasPaid(bean)) {
                 // 对每个bean进行处理
-                kn02F003LsnFeeAdvcPayDao.executeAdvcLsnFeePay(bean);
+                // 2026-12-28 BUG-20261228-01：检查执行结果（0=成功，0以外=失败）。原来不看结果，付款没有保存，画面也显示成功
+                int result = kn02F003LsnFeeAdvcPayDao.executeAdvcLsnFeePay(bean);
+                if (result != 0) {
+                    // 手机端收到 200 以外的状态时，用错误提示框显示这句话
+                    return ResponseEntity.status(500).body(
+                            stuName + "的" + yearMonth + "的" + bean.getSubjectName() + "预支付失败，付款没有保存，请重试。");
+                }
             } else {
                 // 表示因为有签到了的课程，该星期所有排课撤销不可
                 String errorMessage = bean.getStuName() + "的" + yearMonth + "的预支付课费已经支付了，不能再重复支付。";

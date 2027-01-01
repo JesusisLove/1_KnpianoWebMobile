@@ -13,6 +13,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show HapticFeedback;
 import '../../CommonProcess/customUI/KnAppBar.dart';
 import '../../CommonProcess/customUI/KnLoadingIndicator.dart';
+import '../../CommonProcess/customUI/KnDialog.dart';
+import '../../CommonProcess/KnMsg.dart';
 import 'AddCourseDialog.dart';
 import 'Kn01L002LsnBean.dart';
 import 'RescheduleLessonDialog.dart';
@@ -172,9 +174,8 @@ class _RescheduleLessonTimeDialogState
                     }
                   } catch (e) {
                     if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('保存失败: $e')),
-                      );
+                      KnDialog.showSnackBar(context, '保存失败: $e',
+                          type: KnSnackType.error);
                     }
                     rethrow;
                   }
@@ -232,21 +233,25 @@ class _CalendarPageState extends State<CalendarPage>
   String? _frontCardLessonId;
 
   // [课程表新潮版] 2026-02-13 新潮版视图切换状态
-  bool _isTrendyView = false;
+  bool _isTrendyView = true; // [默认新潮版] 2026-03-04
   List<Kn01L002LsnBean> _weekLessons = []; // 一周的课程数据
   DateTime? _currentWeekStart; // 当前周的起始日期
   static const String _viewPreferenceKey = 'calendar_trendy_view'; // 记忆功能Key
 
   // [课程表新潮版] 2026-02-14 加载视图偏好设置
+  // [默认新潮版] 2026-03-04 将状态更新与数据加载分离：
+  //   只要最终是新潮版就加载周数据，不依赖初始值是否发生变化
   Future<void> _loadViewPreference() async {
     final prefs = await SharedPreferences.getInstance();
-    final isTrendy = prefs.getBool(_viewPreferenceKey) ?? false;
-    if (mounted && isTrendy != _isTrendyView) {
-      setState(() {
-        _isTrendyView = isTrendy;
-      });
+    final isTrendy = prefs.getBool(_viewPreferenceKey) ?? true; // [默认新潮版] 2026-03-04
+    if (mounted) {
+      if (isTrendy != _isTrendyView) {
+        setState(() {
+          _isTrendyView = isTrendy;
+        });
+      }
       if (isTrendy) {
-        // 如果记忆的是新潮版，加载周数据
+        // 如果最终是新潮版，加载周数据（无论初始值是否与偏好相同）
         final weekStart = _getWeekStart(_selectedDay);
         _fetchWeekLessons(weekStart);
       }
@@ -385,14 +390,12 @@ class _CalendarPageState extends State<CalendarPage>
         setState(() {
           _isLoading = false; // 出错时也要结束加载状态
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('加载数据出错: $e')),
-        );
+        KnDialog.showSnackBar(context, '加载数据出错: $e', type: KnSnackType.error);
       }
     }
   }
 
-  // [课程表新潮版] 2026-02-13 加载一周的课程数据
+  // [性能优化] 2026-03-02 加载一周的课程数据（1次请求替代原来的7次）
   Future<void> _fetchWeekLessons(DateTime weekStart) async {
     setState(() {
       _isLoading = true;
@@ -400,34 +403,21 @@ class _CalendarPageState extends State<CalendarPage>
     });
 
     try {
-      final List<Kn01L002LsnBean> allLessons = [];
+      final startDateStr = DateFormat('yyyy-MM-dd').format(weekStart);
+      final url = '${KnConfig.apiBaseUrl}${Constants.lsnInfoByWeek}/$startDateStr';
+      final response = await http.get(Uri.parse(url));
 
-      // 并发加载7天的数据
-      final futures = <Future<http.Response>>[];
-      for (int i = 0; i < 7; i++) {
-        final date = weekStart.add(Duration(days: i));
-        final dateStr = DateFormat('yyyy-MM-dd').format(date);
-        final url = '${KnConfig.apiBaseUrl}${Constants.lsnInfoByDay}/$dateStr';
-        futures.add(http.get(Uri.parse(url)));
-      }
-
-      final responses = await Future.wait(futures);
-
-      for (final response in responses) {
-        if (response.statusCode == 200) {
-          final decodedBody = utf8.decode(response.bodyBytes);
-          List<dynamic> responseLsnsJson = json.decode(decodedBody);
-          allLessons.addAll(
-            responseLsnsJson.map((json) => Kn01L002LsnBean.fromJson(json)).toList()
-          );
+      if (response.statusCode == 200) {
+        final decodedBody = utf8.decode(response.bodyBytes);
+        List<dynamic> responseLsnsJson = json.decode(decodedBody);
+        if (mounted) {
+          setState(() {
+            _weekLessons = responseLsnsJson.map((j) => Kn01L002LsnBean.fromJson(j)).toList();
+            _isLoading = false;
+          });
         }
-      }
-
-      if (mounted) {
-        setState(() {
-          _weekLessons = allLessons;
-          _isLoading = false;
-        });
+      } else {
+        throw Exception('HTTP ${response.statusCode}');
       }
     } catch (e) {
       print('Error fetching week lessons: $e');
@@ -435,9 +425,7 @@ class _CalendarPageState extends State<CalendarPage>
         setState(() {
           _isLoading = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('加载周数据出错: $e')),
-        );
+        KnDialog.showSnackBar(context, '加载周数据出错: $e', type: KnSnackType.error);
       }
     }
   }
@@ -449,21 +437,34 @@ class _CalendarPageState extends State<CalendarPage>
   }
 
   // 长按课程卡片弹出的对话框画面，点击"保存"，执行时间更新
+  // [调课逻辑改善] 2026-03-03 新增 schedualDate 参数，根据日期比较选择正确的字段和 API
   Future<void> _updateLessonTime(
-      String lessonId, String newTime, bool isRescheduledLesson) async {
+      String lessonId, String newTime, bool isRescheduledLesson,
+      {required String schedualDate}) async {
     // 选中的课程表日期
-    final String selectedDate = DateFormat('yyyy-MM-dd').format(_selectedDay);
-    // 设置当天的调换时间
-    // 方案B: 始终将新时间设置给lsnAdjustedDate，保留原始schedualDate记录
-    // 这样即使是同一天的时间调整，也会生成调课From/To卡片
-    final Map<String, dynamic> courseData = {
-      'lessonId': lessonId,
-      'lsnAdjustedDate': '$selectedDate $newTime',
-    };
+    final String selectedDateStr = DateFormat('yyyy-MM-dd').format(_selectedDay);
+
+    // 始终与原排课日期（schedualDate）比较
+    // 同一天 → 更新 schedualDate（不标记调课）
+    // 不同天 → 更新 lsnAdjustedDate（标记调课）
+    final String originalDateStr =
+        schedualDate.length >= 10 ? schedualDate.substring(0, 10) : '';
+    final bool isSameDay =
+        originalDateStr.isNotEmpty && selectedDateStr == originalDateStr;
+
+    final Map<String, dynamic> courseData;
+    final String apiEndpoint;
+
+    if (isSameDay) {
+      courseData = {'lessonId': lessonId, 'schedualDate': '$selectedDateStr $newTime'};
+      apiEndpoint = Constants.apiUpdateSchedualDate;
+    } else {
+      courseData = {'lessonId': lessonId, 'lsnAdjustedDate': '$selectedDateStr $newTime'};
+      apiEndpoint = Constants.apiUpdateLessonTime;
+    }
 
     try {
-      final String updateUrl =
-          '${KnConfig.apiBaseUrl}${Constants.apiUpdateLessonTime}';
+      final String updateUrl = '${KnConfig.apiBaseUrl}$apiEndpoint';
       final response = await http.post(
         Uri.parse(updateUrl),
         headers: {'Content-Type': 'application/json'},
@@ -582,7 +583,8 @@ class _CalendarPageState extends State<CalendarPage>
                   _isSaving = true;
                 });
                 await _updateLessonTime(
-                    event.lessonId, newTime, isRescheduledLesson);
+                    event.lessonId, newTime, isRescheduledLesson,
+                    schedualDate: event.schedualDate);
                 return true;
               } catch (e) {
                 setState(() {
@@ -1247,107 +1249,62 @@ class _CalendarPageState extends State<CalendarPage>
 
   // [Flutter页面主题改造] 2026-01-21 使用主题字体样式
   void _handleSignCourse(Kn01L002LsnBean event) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('执行签到确认',
-              style: KnElementTextStyle.dialogTitle(context, fontSize: 18)),
-          content: Text(
-              '签到【${event.subjectName}】这节课，\n当日之内可以撤销，过了今日撤销不可！\n您确定要签到吗？',
-              style: KnElementTextStyle.dialogContent(context)),
-          actions: <Widget>[
-            TextButton(
-              child: Text('取消',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.red)),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text('确定',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.blue)),
-              onPressed: () async {
-                final String signUrl =
-                    '${KnConfig.apiBaseUrl}${Constants.apiStuLsnSign}/${event.lessonId}';
-                try {
-                  final response = await http.get(
-                    Uri.parse(signUrl),
-                    headers: {
-                      'Content-Type': 'application/json',
-                    },
-                  );
-                  if (response.statusCode == 200) {
-                    setState(() {
-                      _fetchStudentLsn(
-                          DateFormat('yyyy-MM-dd').format(_selectedDay));
-                    });
-                    Navigator.of(context).pop(true);
-                  } else {
-                    throw Exception('Failed to delete lesson');
-                  }
-                } catch (e) {
-                  print('Error deleting lesson: $e');
-                }
-              },
-            ),
-          ],
-        );
+    KnDialog.showConfirm(
+      context,
+      Constants.lessonThemeColor,
+      Colors.white,
+      KnMsg.i.titleSignInConfirm,
+      KnMsg.i.confirmLessonSignIn.replaceFirst('%s', event.subjectName),
+      onConfirm: () async {
+        final String signUrl =
+            '${KnConfig.apiBaseUrl}${Constants.apiStuLsnSign}/${event.lessonId}';
+        try {
+          final response = await http.get(
+            Uri.parse(signUrl),
+            headers: {'Content-Type': 'application/json'},
+          );
+          if (response.statusCode == 200) {
+            setState(() {
+              _fetchStudentLsn(DateFormat('yyyy-MM-dd').format(_selectedDay));
+            });
+            // 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加：签到时子科目被纠正的话，显示结果报告（含理由）
+            _showSignResultIfAny(response);
+          } else {
+            throw Exception('Failed to sign lesson');
+          }
+        } catch (e) {
+          print('Error signing lesson: $e');
+        }
       },
     );
   }
 
   // [Flutter页面主题改造] 2026-01-21 使用主题字体样式
   void _handleRestoreCourse(Kn01L002LsnBean event) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('撤销确认',
-              style: KnElementTextStyle.dialogTitle(context, fontSize: 18)),
-          content: Text('确实要撤销【${event.subjectName}】这节课吗？',
-              style: KnElementTextStyle.dialogContent(context)),
-          actions: <Widget>[
-            TextButton(
-              child: Text('取消',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.red)),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text('确定',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.blue)),
-              onPressed: () async {
-                final String signUrl =
-                    '${KnConfig.apiBaseUrl}${Constants.apiStuLsnRestore}/${event.lessonId}';
-                try {
-                  final response = await http.get(
-                    Uri.parse(signUrl),
-                    headers: {
-                      'Content-Type': 'application/json',
-                    },
-                  );
-                  if (response.statusCode == 200) {
-                    setState(() {
-                      _fetchStudentLsn(
-                          DateFormat('yyyy-MM-dd').format(_selectedDay));
-                    });
-                    Navigator.of(context).pop(true);
-                  } else {
-                    throw Exception('Failed to delete lesson');
-                  }
-                } catch (e) {
-                  print('Error deleting lesson: $e');
-                }
-              },
-            ),
-          ],
-        );
+    KnDialog.showConfirm(
+      context,
+      Constants.lessonThemeColor,
+      Colors.white,
+      KnMsg.i.titleUndoConfirm,
+      KnMsg.i.confirmLessonUndoSignIn.replaceFirst('%s', event.subjectName),
+      onConfirm: () async {
+        final String signUrl =
+            '${KnConfig.apiBaseUrl}${Constants.apiStuLsnRestore}/${event.lessonId}';
+        try {
+          final response = await http.get(
+            Uri.parse(signUrl),
+            headers: {'Content-Type': 'application/json'},
+          );
+          if (response.statusCode == 200) {
+            setState(() {
+              _fetchStudentLsn(DateFormat('yyyy-MM-dd').format(_selectedDay));
+            });
+          } else {
+            throw Exception('Failed to restore lesson');
+          }
+        } catch (e) {
+          print('Error restoring lesson: $e');
+        }
       },
     );
   }
@@ -1378,6 +1335,7 @@ class _CalendarPageState extends State<CalendarPage>
               child: RescheduleLessonDialog(
                 lessonId: event.lessonId,
                 classDuration: event.classDuration, // [Bug修复] 2026-02-16 传递实际课时时长
+                originalScheduleDate: event.schedualDate, // [调课逻辑改善] 2026-03-03 传递原排课日期
               ),
             ),
           ),
@@ -1394,106 +1352,60 @@ class _CalendarPageState extends State<CalendarPage>
 
   // [Flutter页面主题改造] 2026-01-21 使用主题字体样式
   void _handleCancelRescheCourse(Kn01L002LsnBean event) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('取消调课确认',
-              style: KnElementTextStyle.dialogTitle(context, fontSize: 18)),
-          content: Text('要取消【${event.subjectName}】这节课的调课吗？',
-              style: KnElementTextStyle.dialogContent(context)),
-          actions: <Widget>[
-            TextButton(
-              child: Text('取消',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.red)),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text('确定',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.blue)),
-              onPressed: () async {
-                final String deleteUrl =
-                    '${KnConfig.apiBaseUrl}${Constants.apiLsnRescheCancel}/${event.lessonId}';
-                try {
-                  final response = await http.post(
-                    Uri.parse(deleteUrl),
-                    headers: {
-                      'Content-Type': 'application/json',
-                    },
-                  );
-                  if (response.statusCode == 200) {
-                    setState(() {
-                      _fetchStudentLsn(
-                          DateFormat('yyyy-MM-dd').format(_selectedDay));
-                    });
-                    Navigator.of(context).pop(true);
-                  } else {
-                    throw Exception('Failed to delete lesson');
-                  }
-                } catch (e) {
-                  print('Error deleting lesson: $e');
-                }
-              },
-            ),
-          ],
-        );
+    KnDialog.showConfirm(
+      context,
+      Constants.lessonThemeColor,
+      Colors.white,
+      KnMsg.i.titleCancelReschedule,
+      KnMsg.i.confirmLessonCancelReschedule,
+      onConfirm: () async {
+        final String deleteUrl =
+            '${KnConfig.apiBaseUrl}${Constants.apiLsnRescheCancel}/${event.lessonId}';
+        try {
+          final response = await http.post(
+            Uri.parse(deleteUrl),
+            headers: {'Content-Type': 'application/json'},
+          );
+          if (response.statusCode == 200) {
+            setState(() {
+              _fetchStudentLsn(DateFormat('yyyy-MM-dd').format(_selectedDay));
+            });
+          } else {
+            throw Exception('Failed to cancel reschedule');
+          }
+        } catch (e) {
+          print('Error canceling reschedule: $e');
+        }
       },
     );
   }
 
   // [Flutter页面主题改造] 2026-01-21 使用主题字体样式
   void _handleDeleteCourse(Kn01L002LsnBean event) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('删除确认',
-              style: KnElementTextStyle.dialogTitle(context, fontSize: 18)),
-          content: Text('确定要删除【${event.subjectName}】这节课吗？',
-              style: KnElementTextStyle.dialogContent(context)),
-          actions: <Widget>[
-            TextButton(
-              child: Text('取消',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.red)),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text('确定',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.blue)),
-              onPressed: () async {
-                final String deleteUrl =
-                    '${KnConfig.apiBaseUrl}${Constants.apiLsnDelete}/${event.lessonId}';
-                try {
-                  final response = await http.delete(
-                    Uri.parse(deleteUrl),
-                    headers: {
-                      'Content-Type': 'application/json',
-                    },
-                  );
-                  if (response.statusCode == 200) {
-                    setState(() {
-                      _fetchStudentLsn(
-                          DateFormat('yyyy-MM-dd').format(_selectedDay));
-                    });
-                    Navigator.of(context).pop(true);
-                  } else {
-                    throw Exception('Failed to delete lesson');
-                  }
-                } catch (e) {
-                  print('Error deleting lesson: $e');
-                }
-              },
-            ),
-          ],
-        );
+    KnDialog.showConfirm(
+      context,
+      Constants.lessonThemeColor,
+      Colors.white,
+      KnMsg.i.titleDeleteConfirm,
+      KnMsg.i.confirmLessonDelete.replaceFirst('%s', event.subjectName),
+      onConfirm: () async {
+        final String deleteUrl =
+            '${KnConfig.apiBaseUrl}${Constants.apiLsnDelete}/${event.lessonId}';
+        try {
+          final response = await http.delete(
+            Uri.parse(deleteUrl),
+            headers: {'Content-Type': 'application/json'},
+          );
+          if (response.statusCode == 200) {
+            setState(() {
+              _fetchStudentLsn(DateFormat('yyyy-MM-dd').format(_selectedDay));
+            });
+          } else {
+            throw Exception('Failed to delete lesson');
+          }
+        } catch (e) {
+          print('Error deleting lesson: $e');
+        }
       },
     );
   }
@@ -1525,6 +1437,7 @@ class _CalendarPageState extends State<CalendarPage>
               child: RescheduleLessonDialog(
                 lessonId: event.lessonId,
                 classDuration: event.classDuration, // [Bug修复] 2026-02-16 传递实际课时时长
+                originalScheduleDate: event.schedualDate, // [调课逻辑改善] 2026-03-03 传递原排课日期
               ),
             ),
           ),
@@ -1539,201 +1452,124 @@ class _CalendarPageState extends State<CalendarPage>
 
   // [课程表新潮版] 2026-02-13 取消调课（新潮版专用，刷新周数据）
   void _handleCancelRescheCourseForTrendy(Kn01L002LsnBean event) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('取消调课确认',
-              style: KnElementTextStyle.dialogTitle(context, fontSize: 18)),
-          content: Text('要取消【${event.subjectName}】这节课的调课吗？',
-              style: KnElementTextStyle.dialogContent(context)),
-          actions: <Widget>[
-            TextButton(
-              child: Text('取消',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.red)),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text('确定',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.blue)),
-              onPressed: () async {
-                final String deleteUrl =
-                    '${KnConfig.apiBaseUrl}${Constants.apiLsnRescheCancel}/${event.lessonId}';
-                try {
-                  final response = await http.post(
-                    Uri.parse(deleteUrl),
-                    headers: {
-                      'Content-Type': 'application/json',
-                    },
-                  );
-                  if (response.statusCode == 200) {
-                    Navigator.of(context).pop(true);
-                    _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
-                  } else {
-                    throw Exception('Failed to cancel reschedule');
-                  }
-                } catch (e) {
-                  print('Error canceling reschedule: $e');
-                }
-              },
-            ),
-          ],
-        );
+    KnDialog.showConfirm(
+      context,
+      Constants.lessonThemeColor,
+      Colors.white,
+      KnMsg.i.titleCancelReschedule,
+      KnMsg.i.confirmLessonCancelReschedule,
+      onConfirm: () async {
+        final String deleteUrl =
+            '${KnConfig.apiBaseUrl}${Constants.apiLsnRescheCancel}/${event.lessonId}';
+        try {
+          final response = await http.post(
+            Uri.parse(deleteUrl),
+            headers: {'Content-Type': 'application/json'},
+          );
+          if (response.statusCode == 200) {
+            _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
+          } else {
+            throw Exception('Failed to cancel reschedule');
+          }
+        } catch (e) {
+          print('Error canceling reschedule: $e');
+        }
       },
     );
   }
 
   // [课程表新潮版] 2026-02-13 删除课程（新潮版专用，刷新周数据）
   void _handleDeleteCourseForTrendy(Kn01L002LsnBean event) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('删除确认',
-              style: KnElementTextStyle.dialogTitle(context, fontSize: 18)),
-          content: Text('确定要删除【${event.subjectName}】这节课吗？',
-              style: KnElementTextStyle.dialogContent(context)),
-          actions: <Widget>[
-            TextButton(
-              child: Text('取消',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.red)),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text('确定',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.blue)),
-              onPressed: () async {
-                final String deleteUrl =
-                    '${KnConfig.apiBaseUrl}${Constants.apiLsnDelete}/${event.lessonId}';
-                try {
-                  final response = await http.delete(
-                    Uri.parse(deleteUrl),
-                    headers: {
-                      'Content-Type': 'application/json',
-                    },
-                  );
-                  if (response.statusCode == 200) {
-                    Navigator.of(context).pop(true);
-                    _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
-                  } else {
-                    throw Exception('Failed to delete lesson');
-                  }
-                } catch (e) {
-                  print('Error deleting lesson: $e');
-                }
-              },
-            ),
-          ],
-        );
+    KnDialog.showConfirm(
+      context,
+      Constants.lessonThemeColor,
+      Colors.white,
+      KnMsg.i.titleDeleteConfirm,
+      KnMsg.i.confirmLessonDelete.replaceFirst('%s', event.subjectName),
+      onConfirm: () async {
+        final String deleteUrl =
+            '${KnConfig.apiBaseUrl}${Constants.apiLsnDelete}/${event.lessonId}';
+        try {
+          final response = await http.delete(
+            Uri.parse(deleteUrl),
+            headers: {'Content-Type': 'application/json'},
+          );
+          if (response.statusCode == 200) {
+            _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
+          } else {
+            throw Exception('Failed to delete lesson');
+          }
+        } catch (e) {
+          print('Error deleting lesson: $e');
+        }
       },
     );
   }
 
   // [课程表新潮版] 2026-02-13 签到（新潮版专用，刷新周数据）
   void _handleSignCourseForTrendy(Kn01L002LsnBean event) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('执行签到确认',
-              style: KnElementTextStyle.dialogTitle(context, fontSize: 18)),
-          content: Text(
-              '签到【${event.subjectName}】这节课，\n当日之内可以撤销，过了今日撤销不可！\n您确定要签到吗？',
-              style: KnElementTextStyle.dialogContent(context)),
-          actions: <Widget>[
-            TextButton(
-              child: Text('取消',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.red)),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text('确定',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.blue)),
-              onPressed: () async {
-                final String signUrl =
-                    '${KnConfig.apiBaseUrl}${Constants.apiStuLsnSign}/${event.lessonId}';
-                try {
-                  final response = await http.get(
-                    Uri.parse(signUrl),
-                    headers: {
-                      'Content-Type': 'application/json',
-                    },
-                  );
-                  if (response.statusCode == 200) {
-                    Navigator.of(context).pop(true);
-                    _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
-                  } else {
-                    throw Exception('Failed to sign lesson');
-                  }
-                } catch (e) {
-                  print('Error signing lesson: $e');
-                }
-              },
-            ),
-          ],
-        );
+    KnDialog.showConfirm(
+      context,
+      Constants.lessonThemeColor,
+      Colors.white,
+      KnMsg.i.titleSignInConfirm,
+      KnMsg.i.confirmLessonSignIn.replaceFirst('%s', event.subjectName),
+      onConfirm: () async {
+        final String signUrl =
+            '${KnConfig.apiBaseUrl}${Constants.apiStuLsnSign}/${event.lessonId}';
+        try {
+          final response = await http.get(
+            Uri.parse(signUrl),
+            headers: {'Content-Type': 'application/json'},
+          );
+          if (response.statusCode == 200) {
+            _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
+            // 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加：签到时子科目被纠正的话，显示结果报告（含理由）
+            _showSignResultIfAny(response);
+          } else {
+            throw Exception('Failed to sign lesson');
+          }
+        } catch (e) {
+          print('Error signing lesson: $e');
+        }
       },
     );
   }
 
+  // 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加
+  // 签到接口在子科目被纠正时返回结果报告（含理由），没有纠正时返回空字符串
+  void _showSignResultIfAny(http.Response response) {
+    final String signResultMessage = utf8.decode(response.bodyBytes);
+    if (signResultMessage.isNotEmpty && mounted) {
+      KnDialog.showInfo(context, Constants.lessonThemeColor, Colors.white,
+          KnMsg.i.titleSignInResult, signResultMessage);
+    }
+  }
+
   // [课程表新潮版] 2026-02-13 撤销签到（新潮版专用，刷新周数据）
   void _handleRestoreCourseForTrendy(Kn01L002LsnBean event) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('撤销确认',
-              style: KnElementTextStyle.dialogTitle(context, fontSize: 18)),
-          content: Text('确实要撤销【${event.subjectName}】这节课吗？',
-              style: KnElementTextStyle.dialogContent(context)),
-          actions: <Widget>[
-            TextButton(
-              child: Text('取消',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.red)),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text('确定',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.blue)),
-              onPressed: () async {
-                final String restoreUrl =
-                    '${KnConfig.apiBaseUrl}${Constants.apiStuLsnRestore}/${event.lessonId}';
-                try {
-                  final response = await http.get(
-                    Uri.parse(restoreUrl),
-                    headers: {
-                      'Content-Type': 'application/json',
-                    },
-                  );
-                  if (response.statusCode == 200) {
-                    Navigator.of(context).pop(true);
-                    _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
-                  } else {
-                    throw Exception('Failed to restore lesson');
-                  }
-                } catch (e) {
-                  print('Error restoring lesson: $e');
-                }
-              },
-            ),
-          ],
-        );
+    KnDialog.showConfirm(
+      context,
+      Constants.lessonThemeColor,
+      Colors.white,
+      KnMsg.i.titleUndoConfirm,
+      KnMsg.i.confirmLessonUndoSignIn.replaceFirst('%s', event.subjectName),
+      onConfirm: () async {
+        final String restoreUrl =
+            '${KnConfig.apiBaseUrl}${Constants.apiStuLsnRestore}/${event.lessonId}';
+        try {
+          final response = await http.get(
+            Uri.parse(restoreUrl),
+            headers: {'Content-Type': 'application/json'},
+          );
+          if (response.statusCode == 200) {
+            _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
+          } else {
+            throw Exception('Failed to restore lesson');
+          }
+        } catch (e) {
+          print('Error restoring lesson: $e');
+        }
       },
     );
   }
@@ -1741,7 +1577,8 @@ class _CalendarPageState extends State<CalendarPage>
   // [课程表新潮版] 2026-02-13 备注（TrendyView用）
   void _handleNoteCourseForTrendy(Kn01L002LsnBean event) {
     String noteContent = event.memo ?? '';
-    bool hasContent = noteContent.isNotEmpty;
+    // [备注空内容也可保存] hasContent は確認ボタンの活性制御に使っていたが廃止
+    // bool hasContent = noteContent.isNotEmpty;
 
     final TextEditingController controller =
         TextEditingController(text: noteContent)
@@ -1786,9 +1623,10 @@ class _CalendarPageState extends State<CalendarPage>
                 ),
                 onChanged: (value) {
                   noteContent = value;
-                  setDialogState(() {
-                    hasContent = value.trim().isNotEmpty;
-                  });
+                  // [备注空内容也可保存] hasContent 廃止に伴い setDialogState も不要
+                  // setDialogState(() {
+                  //   hasContent = value.trim().isNotEmpty;
+                  // });
                 },
                 style: KnElementTextStyle.dialogContent(context, fontSize: 14),
               ),
@@ -1798,61 +1636,50 @@ class _CalendarPageState extends State<CalendarPage>
                   height: 50,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor:
-                          hasContent ? Colors.pink[100] : Colors.grey[300],
+                      // [备注空内容也可保存] 原来空内容时按钮显示灰色，现改为始终显示粉色
+                      // backgroundColor:
+                      //     hasContent ? Colors.pink[100] : Colors.grey[300],
+                      backgroundColor: Colors.pink[100],
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    onPressed: hasContent
-                        ? () async {
-                            try {
-                              final String memoUrl =
-                                  '${KnConfig.apiBaseUrl}${Constants.apiStuLsnMemo}/${event.lessonId}';
-                              final response = await http.post(
-                                Uri.parse(memoUrl),
-                                headers: {
-                                  'Content-Type':
-                                      'application/json; charset=utf-8',
-                                },
-                                body: json.encode({
-                                  'memo': noteContent,
-                                  'lessonId': event.lessonId,
-                                }),
-                              );
-                              final responseData =
-                                  json.decode(utf8.decode(response.bodyBytes));
-                              if (response.statusCode == 200 &&
-                                  responseData['status'] == 'success') {
-                                Navigator.of(dialogContext).pop();
-                                // [课程表新潮版] 刷新周数据
-                                _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('备注更新成功'),
-                                    duration: Duration(seconds: 2),
-                                  ),
-                                );
-                              } else {
-                                ScaffoldMessenger.of(dialogContext)
-                                    .showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                        '备注更新失败: ${responseData['message'] ?? '未知错误'}'),
-                                    backgroundColor: Colors.red,
-                                    duration: const Duration(seconds: 3),
-                                  ),
-                                );
-                              }
-                            } catch (e) {
-                              ScaffoldMessenger.of(dialogContext).showSnackBar(
-                                SnackBar(
-                                  content: Text('发生错误: $e'),
-                                  backgroundColor: Colors.red,
-                                  duration: const Duration(seconds: 3),
-                                ),
-                              );
-                            }
+                    // [备注空内容也可保存] 原来空内容时按钮不可点击，现改为始终可点击
+                    // onPressed: hasContent
+                    //     ? () async {
+                    onPressed: () async {
+                        try {
+                          final String memoUrl =
+                              '${KnConfig.apiBaseUrl}${Constants.apiStuLsnMemo}/${event.lessonId}';
+                          final response = await http.post(
+                            Uri.parse(memoUrl),
+                            headers: {
+                              'Content-Type':
+                                  'application/json; charset=utf-8',
+                            },
+                            body: json.encode({
+                              'memo': noteContent,
+                              'lessonId': event.lessonId,
+                            }),
+                          );
+                          final responseData =
+                              json.decode(utf8.decode(response.bodyBytes));
+                          if (response.statusCode == 200 &&
+                              responseData['status'] == 'success') {
+                            Navigator.of(dialogContext).pop();
+                            // [课程表新潮版] 刷新周数据
+                            _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
+                            KnDialog.showSnackBar(context, KnMsg.i.snackMemoUpdated,
+                                type: KnSnackType.info, bgColor: Constants.lessonThemeColor);
+                          } else {
+                            KnDialog.showSnackBar(dialogContext,
+                                '备注更新失败: ${responseData['message'] ?? '未知错误'}',
+                                type: KnSnackType.error);
                           }
-                        : null,
+                        } catch (e) {
+                          KnDialog.showSnackBar(dialogContext, '发生错误: $e',
+                              type: KnSnackType.error);
+                        }
+                      },
+                    // : null,
                     child: Text('确认',
                         style: KnElementTextStyle.buttonText(context,
                             fontSize: 16, color: Colors.black87)),
@@ -1869,7 +1696,8 @@ class _CalendarPageState extends State<CalendarPage>
   // [Flutter页面主题改造] 2026-01-21 使用主题字体样式
   void _handleNoteCourse(Kn01L002LsnBean event) {
     String noteContent = event.memo ?? '';
-    bool hasContent = noteContent.isNotEmpty;
+    // [备注空内容也可保存] hasContent は確認ボタンの活性制御に使っていたが廃止
+    // bool hasContent = noteContent.isNotEmpty;
 
     // 创建一个TextEditingController并设置初始值和光标位置
     final TextEditingController _controller =
@@ -1921,9 +1749,10 @@ class _CalendarPageState extends State<CalendarPage>
                 // 修改onChanged处理方式
                 onChanged: (value) {
                   noteContent = value;
-                  setDialogState(() {
-                    hasContent = value.trim().isNotEmpty;
-                  });
+                  // [备注空内容也可保存] hasContent 廃止に伴い setDialogState も不要
+                  // setDialogState(() {
+                  //   hasContent = value.trim().isNotEmpty;
+                  // });
                 },
                 // 添加文本样式
                 style: KnElementTextStyle.dialogContent(context, fontSize: 14),
@@ -1935,61 +1764,50 @@ class _CalendarPageState extends State<CalendarPage>
                   height: 50,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor:
-                          hasContent ? Colors.pink[100] : Colors.grey[300],
+                      // [备注空内容也可保存] 原来空内容时按钮显示灰色，现改为始终显示粉色
+                      // backgroundColor:
+                      //     hasContent ? Colors.pink[100] : Colors.grey[300],
+                      backgroundColor: Colors.pink[100],
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    onPressed: hasContent
-                        ? () async {
-                            try {
-                              final String memoUrl =
-                                  '${KnConfig.apiBaseUrl}${Constants.apiStuLsnMemo}/${event.lessonId}';
-                              final response = await http.post(
-                                Uri.parse(memoUrl),
-                                headers: {
-                                  'Content-Type':
-                                      'application/json; charset=utf-8', // 确保指定正确的字符集
-                                },
-                                body: json.encode({
-                                  'memo': noteContent,
-                                  'lessonId': event.lessonId,
-                                }),
-                              );
-                              final responseData =
-                                  json.decode(utf8.decode(response.bodyBytes));
-                              if (response.statusCode == 200 &&
-                                  responseData['status'] == 'success') {
-                                Navigator.of(dialogContext).pop();
-                                _fetchStudentLsn(DateFormat('yyyy-MM-dd')
-                                    .format(_selectedDay));
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('备注更新成功'),
-                                    duration: Duration(seconds: 2),
-                                  ),
-                                );
-                              } else {
-                                ScaffoldMessenger.of(dialogContext)
-                                    .showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                        '备注更新失败: ${responseData['message'] ?? '未知错误'}'),
-                                    backgroundColor: Colors.red,
-                                    duration: const Duration(seconds: 3),
-                                  ),
-                                );
-                              }
-                            } catch (e) {
-                              ScaffoldMessenger.of(dialogContext).showSnackBar(
-                                SnackBar(
-                                  content: Text('发生错误: $e'),
-                                  backgroundColor: Colors.red,
-                                  duration: const Duration(seconds: 3),
-                                ),
-                              );
-                            }
+                    // [备注空内容也可保存] 原来空内容时按钮不可点击，现改为始终可点击
+                    // onPressed: hasContent
+                    //     ? () async {
+                    onPressed: () async {
+                        try {
+                          final String memoUrl =
+                              '${KnConfig.apiBaseUrl}${Constants.apiStuLsnMemo}/${event.lessonId}';
+                          final response = await http.post(
+                            Uri.parse(memoUrl),
+                            headers: {
+                              'Content-Type':
+                                  'application/json; charset=utf-8', // 确保指定正确的字符集
+                            },
+                            body: json.encode({
+                              'memo': noteContent,
+                              'lessonId': event.lessonId,
+                            }),
+                          );
+                          final responseData =
+                              json.decode(utf8.decode(response.bodyBytes));
+                          if (response.statusCode == 200 &&
+                              responseData['status'] == 'success') {
+                            Navigator.of(dialogContext).pop();
+                            _fetchStudentLsn(DateFormat('yyyy-MM-dd')
+                                .format(_selectedDay));
+                            KnDialog.showSnackBar(context, KnMsg.i.snackMemoUpdated,
+                                type: KnSnackType.info, bgColor: Constants.lessonThemeColor);
+                          } else {
+                            KnDialog.showSnackBar(dialogContext,
+                                '备注更新失败: ${responseData['message'] ?? '未知错误'}',
+                                type: KnSnackType.error);
                           }
-                        : null,
+                        } catch (e) {
+                          KnDialog.showSnackBar(dialogContext, '发生错误: $e',
+                              type: KnSnackType.error);
+                        }
+                      },
+                    // : null,
                     child: Text('确认',
                         style: KnElementTextStyle.buttonText(context,
                             fontSize: 16, color: Colors.black87)),
@@ -2065,7 +1883,7 @@ class _CalendarPageState extends State<CalendarPage>
                   ),
                   const SizedBox(width: 2),
                   Text(
-                    '列表',
+                    '日',
                     style: TextStyle(
                       fontSize: 12,
                       color: !_isTrendyView ? Constants.lessonThemeColor : Colors.white,
@@ -2105,7 +1923,7 @@ class _CalendarPageState extends State<CalendarPage>
                   ),
                   const SizedBox(width: 2),
                   Text(
-                    '网格',
+                    '周',
                     style: TextStyle(
                       fontSize: 12,
                       color: _isTrendyView ? Constants.lessonThemeColor : Colors.white,
@@ -2123,7 +1941,13 @@ class _CalendarPageState extends State<CalendarPage>
 
   // [课程表新潮版] 2026-02-13 新潮版视图
   Widget _buildTrendyView() {
-    return Stack(
+    // [周视图刷新] 2026-06-10 向下拉伸手势触发刷新（RefreshIndicator），与内部滑动手势互不干扰
+    return RefreshIndicator(
+      onRefresh: () async {
+        await _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
+      },
+      color: Constants.lessonThemeColor,
+      child: Stack(
       children: [
         ScheduleTrendyView(
           lessons: _weekLessons,
@@ -2176,6 +2000,10 @@ class _CalendarPageState extends State<CalendarPage>
             // 周切换时加载新一周的数据
             _fetchWeekLessons(weekStart);
           },
+          // [两步调课] 2026-03-02 调课成功后刷新当前周数据
+          onScheduleUpdated: () {
+            _fetchWeekLessons(_currentWeekStart ?? _getWeekStart(_selectedDay));
+          },
         ),
         // 加载指示器
         if (_isLoading)
@@ -2183,6 +2011,7 @@ class _CalendarPageState extends State<CalendarPage>
             child: KnLoadingIndicator(color: Constants.lessonThemeColor),
           ),
       ],
+      ),
     );
   }
 

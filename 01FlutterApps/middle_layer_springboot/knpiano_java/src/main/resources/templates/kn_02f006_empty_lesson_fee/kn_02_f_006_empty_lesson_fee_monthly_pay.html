@@ -70,6 +70,10 @@
             background-color: #fff3cd;
         }
 
+        .stripe-row {
+            background-color: rgba(0, 0, 0, .05);
+        }
+
         .btn-generate {
             background-color: #007bff;
             color: white;
@@ -112,20 +116,24 @@
             <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-4">
                 <!-- 页面标题 -->
                 <div class="page-header">
-                    <h2>空课学费按月支付（使用对象：按月支付课费的学生）</h2>
-                    <p style="margin: 0; margin-top: 10px;">查询达到43节课的学生并生成剩余月份的临时课程</p>
+                    <!-- 2026-12-17 交费方式是科目的属性，说明文字由「学生」改为「科目」 -->
+                    <!-- <h2>空课学费按月支付（使用对象：按月支付课费的学生）</h2> -->
+                    <h2>空课学费按月支付（使用对象：按月支付的科目）</h2>
+                    <p style="margin: 0; margin-top: 10px;">查询达到年度计划总课时的学生并生成剩余月份的临时课程</p>
                 </div>
 
                 <!-- 业务说明 -->
                 <div class="business-description">
                     <h5>业务说明</h5>
                     <ul>
-                        <li>按月交费的学生，年度课程目标是43节课</li>
-                        <li>如果学生提前完成了43节课（例如10月份），则11月和12月仍需支付课费</li>
+                        <!-- 2026-12-17 交费方式是科目的属性，说明文字由「学生」改为「科目」 -->
+                        <!-- <li>按月交费的学生，年度课程目标是43节课</li> -->
+                        <li>按月支付的科目，年度课程目标是学生档案里的年度计划总课时（上整年课的学生是43节，中途进来的学生少于43节；没有登记或是0时，按43节计算）</li>
+                        <li>如果学生提前上满了年度计划总课时（例如10月份），则11月和12月仍需支付课费</li>
                         <li>此功能用于查询这些学生，并可生成"虚拟课程"用于课费收取</li>
-                        <li>达成月份：表示学生在第几个月累计达到43节课（例如：12表示在12月达到43节）</li>
-                        <li>在12月之前达到43节课的学生（达成月份 &lt; 12），需要为后续月份生成空月课费</li>
-                        <li><strong>空月课费</strong>：提前完成43节课后，剩余月份虽然不上课，但仍需支付剩余月份的每月课费。43节课的总学费 = 每月学费 × 12个月，无论是在6个月、10个月还是12个月上完43节课，都需要支付12个月的学费</li>
+                        <li>达成月份：表示学生在第几个月累计达到年度计划总课时（例如：12表示在12月上满）</li>
+                        <li>在12月之前达到年度计划总课时的学生（达成月份 &lt; 12），需要为后续月份生成空月课费</li>
+                        <li><strong>空月课费</strong>：提前上满年度计划总课时后，剩余月份虽然不上课，但仍需支付剩余月份的每月课费。上整年课的学生，43节课的总学费 = 每月学费 × 12个月，无论是在6个月、10个月还是12个月上完43节课，都需要支付12个月的学费</li>
                     </ul>
                 </div>
 
@@ -175,7 +183,7 @@
                 <div th:if="${infoList != null && !infoList.isEmpty()}" class="result-table">
                     <h4>查询结果 (共 <span th:text="${#lists.size(infoList)}"></span> 条记录)</h4>
                     <div class="table-responsive">
-                        <table class="table table-striped table-bordered table-hover">
+                        <table class="table table-bordered table-hover">
                             <thead class="thead-dark">
                                 <tr>
                                     <th>序号</th>
@@ -188,22 +196,24 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr th:each="item, iterStat : ${infoList}"
-                                    th:classappend="${item.monthsCompleted < 12} ? 'highlight-row' : ''">
-                                    <td th:text="${iterStat.count}"></td>
-                                    <td th:text="${item.stuId}"></td>
-                                    <td th:text="${item.stuName}"></td>
-                                    <td th:text="${item.subjectName}"></td>
-                                    <td th:text="${item.cumulativeCount}"></td>
-                                    <td th:text="${item.monthsCompleted}"></td>
+                                <!-- 一名学生一科目占多行：序号到达成月份合并，操作列每个空月一小行 -->
+                                <th:block th:each="item, iterStat : ${infoList}">
+                                <tr th:each="month, monthStat : ${item.rowMonths()}"
+                                    th:classappend="${iterStat.odd} ? 'stripe-row' : (${item.monthsCompleted < 12} ? 'highlight-row' : '')">
+                                    <td th:if="${monthStat.first}" th:rowspan="${monthStat.size}" class="align-middle" th:text="${iterStat.count}"></td>
+                                    <td th:if="${monthStat.first}" th:rowspan="${monthStat.size}" class="align-middle" th:text="${item.stuId}"></td>
+                                    <td th:if="${monthStat.first}" th:rowspan="${monthStat.size}" class="align-middle" th:text="${item.stuName}"></td>
+                                    <td th:if="${monthStat.first}" th:rowspan="${monthStat.size}" class="align-middle" th:text="${item.subjectName}"></td>
+                                    <td th:if="${monthStat.first}" th:rowspan="${monthStat.size}" class="align-middle" th:text="${item.cumulativeCount}"></td>
+                                    <td th:if="${monthStat.first}" th:rowspan="${monthStat.size}" class="align-middle" th:text="${item.monthsCompleted}"></td>
                                     <td>
-                                        <!-- monthsCompleted == 12：在12月达到43节课，无需生成空月课费 -->
+                                        <!-- monthsCompleted == 12：在12月上满年度计划总课时，无需生成空月课费 -->
                                         <span th:if="${item.monthsCompleted == 12}" class="text-muted">
                                             空月课费对象外
                                         </span>
 
-                                        <!-- hasGenerated == 1：已生成临时课程 - 可点击查看详情 -->
-                                        <a th:if="${item.monthsCompleted < 12 && item.hasGenerated == 1}"
+                                        <!-- 该月已生成：可点击查看详情 -->
+                                        <a th:if="${item.monthsCompleted < 12 && item.isMonthGenerated(month)}"
                                            href="javascript:void(0)"
                                            class="text-success"
                                            style="cursor: pointer; text-decoration: underline;"
@@ -211,12 +221,12 @@
                                            th:attr="data-stuid=${item.stuId},
                                                     data-stuname=${item.stuName},
                                                     data-subjectid=${item.subjectId},
-                                                    data-subjectname=${item.subjectName}">
-                                            空月课费已生成
+                                                    data-subjectname=${item.subjectName}"
+                                           th:text="|${month}月已生成|">
                                         </a>
 
-                                        <!-- hasGenerated == 0 && monthsCompleted < 12：在12月前达到43节，显示生成按钮 -->
-                                        <button th:if="${item.monthsCompleted < 12 && item.hasGenerated == 0}"
+                                        <!-- 该月未生成：显示生成按钮 -->
+                                        <button th:if="${item.monthsCompleted < 12 && !item.isMonthGenerated(month)}"
                                                 type="button"
                                                 class="btn btn-generate btn-sm"
                                                 onclick="generateEmptyLesson(this)"
@@ -224,11 +234,12 @@
                                                          data-stuname=${item.stuName},
                                                          data-subjectid=${item.subjectId},
                                                          data-subjectname=${item.subjectName},
-                                                         data-months=${item.monthsCompleted}">
-                                            生成空月课费
+                                                         data-month=${month}"
+                                                th:text="|生成${month}月空月课费|">
                                         </button>
                                     </td>
                                 </tr>
+                                </th:block>
                             </tbody>
                         </table>
                     </div>
@@ -377,14 +388,12 @@
             const stuName = button.getAttribute('data-stuname');
             const subjectId = button.getAttribute('data-subjectid');
             const subjectName = button.getAttribute('data-subjectname');
-            const monthsCompleted = button.getAttribute('data-months');
+            const targetMonth = button.getAttribute('data-month');
 
             // 获取选中的年度
             const selectedYear = document.getElementById('selectedyear').value;
 
-            const remainingMonths = 12 - parseInt(monthsCompleted);
-
-            $('#knGenerateModalMsg').text(`确定要为 ${stuName} 的 ${subjectName} 生成剩余 ${remainingMonths} 个月的临时课程吗？`);
+            $('#knGenerateModalMsg').text(`确定要为 ${stuName} 的 ${subjectName} 生成 ${targetMonth} 月的空月课费吗？`);
             _knGenerateCallback = function() {
                 // 准备数据
                 const data = {
@@ -392,7 +401,7 @@
                     stuName: stuName,
                     subjectId: subjectId,
                     subjectName: subjectName,
-                    monthsCompleted: parseInt(monthsCompleted),
+                    targetMonth: parseInt(targetMonth),
                     year: selectedYear
                 };
 

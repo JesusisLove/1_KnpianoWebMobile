@@ -232,7 +232,7 @@
             <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
                 <!-- 页面标题 -->
                 <div class="page-title">
-                    <h2>💰 授業支払管理</h2>
+                    <h2>💰 课程支付管理</h2>
                 </div>
 
                 <!-- 表单区域 -->
@@ -243,13 +243,13 @@
                         <input type="hidden" name="_method" value="put" th:if="${selectedinfo!=null}" />
                         
                         <div class="form-group auto-generated">
-                            <label>授業支払编号</label>
-                            <input name="lsnPayId" type="text" class="form-control" placeholder="システム自動採番、入力不可" readonly
+                            <label>课程支付编号</label>
+                            <input name="lsnPayId" type="text" class="form-control" placeholder="系统自动编号，不可输入" readonly
                                 th:value="${selectedinfo!=null}?${selectedinfo.lsnPayId}">
                         </div>
 
                         <div class="form-group">
-                            <label>授業课费编号</label>
+                            <label>课程课费编号</label>
                             <input name="lsnFeeId" type="text" class="form-control" placeholder="请输入课费编号"
                                 th:value="${selectedinfo!=null}?${selectedinfo.lsnFeeId}">
                         </div>
@@ -271,19 +271,19 @@
                         </div>
 
                         <div class="form-group">
-                            <label>支払金額</label>
+                            <label>支付金额</label>
                             <input name="lsnPay" type="text" class="form-control" placeholder="请输入支付金额"
                                 th:value="${selectedinfo!=null}?${selectedinfo.lsnPay}">
                         </div>
 
                         <div class="form-group">
-                            <label>支払日期</label>
+                            <label>支付日期</label>
                             <input name="payMonth" type="month" class="form-control" placeholder="选择支付月份"
                                 th:value="${selectedinfo!=null}?${selectedinfo.payMonth}">
                         </div>
 
                         <div class="form-group readonly-field">
-                            <label>削除フラグ</label>
+                            <label>删除标志</label>
                             <input name="delFlg" type="text" class="form-control" placeholder="删除标志" readonly
                                 th:value="${selectedinfo!=null}?${selectedinfo.delFlg}">
                         </div>

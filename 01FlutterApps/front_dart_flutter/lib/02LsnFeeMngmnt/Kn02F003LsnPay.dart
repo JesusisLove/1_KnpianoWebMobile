@@ -2,15 +2,19 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../ApiConfig/KnApiConfig.dart';
-import '../CommonProcess/customUI/KnAppBar.dart';
+// KnAppBar は Dialog 化により不要（削除）
+import '../CommonProcess/customUI/KnDialog.dart';
+import '../CommonProcess/KnMsg.dart';
 import '../Constants.dart';
 import '../theme/theme_extensions.dart'; // [Flutter页面主题改造] 2026-01-18 添加主题扩展
 import 'Kn02F002FeeBean.dart';
 import 'Kn02F004UnpaidBean.dart';
+import '../01LessonMngmnt/1LessonSchedual/TrendyView/lesson_type_colors.dart';
 
 // ignore: must_be_immutable
 class Kn02F003LsnPay extends StatefulWidget {
@@ -37,21 +41,34 @@ class Kn02F003LsnPay extends StatefulWidget {
 
 class _Kn02F003LsnPayState extends State<Kn02F003LsnPay> {
   final String titleName = '学费账单';
-  List<bool> selectedSubjects = [];
+  // 当前选中的未支付课费(lsnFeeId -> 是否勾选)。已支付(ownFlg==1)的记录不会出现在这个容器里，
+  // 从数据结构上保证已支付的历史记录不会污染"这次要入账"的业务判断
+  Map<String, bool> selectedSubjects = {};
   List<Map<String, dynamic>> bankList = [];
   String? selectedBankId;
   DateTime selectedDate = DateTime.now();
   double totalFee = 0;
   double paymentAmount = 0;
 
+  // 课程明细：画面初期化时一次性批量取得（按monthData下标缓存），不再懒加载
+  bool lessonDetailLoading = false;
+  List<List<Kn02F002FeeBean>?> lessonDetailCache = [];
+
   @override
   void initState() {
     super.initState();
     widget.pagePath = '${widget.pagePath} >> $titleName';
-    selectedSubjects = List.generate(widget.monthData.length,
-        (index) => widget.monthData[index].ownFlg == 1);
+    // 只把未支付的课费放进选中容器，已支付的记录不给它机会出现在这里
+    selectedSubjects = {};
+    for (final fee in widget.monthData) {
+      if (fee.ownFlg == 0) {
+        selectedSubjects[fee.lsnFeeId] = false;
+      }
+    }
+    lessonDetailCache = List.filled(widget.monthData.length, null);
     calculateTotalFee();
     calculateHasPaidFee();
+    fetchAllLessonDetails();
     fetchBankList().then((_) {
       // 检查是否有未支付的课费（至少有一个 ownFlg == 0）
       bool hasUnpaidFee = widget.monthData.any((item) => item.ownFlg == 0);
@@ -81,13 +98,15 @@ class _Kn02F003LsnPayState extends State<Kn02F003LsnPay> {
             (item.lessonType == 1 ? (item.subjectPrice! * 4) : item.lsnPay));
   }
 
+  // "实付"= 已支付历史金额 + 这次新选中(未支付)的金额
   void updatePaymentAmount() {
     paymentAmount = 0;
-    for (int i = 0; i < widget.monthData.length; i++) {
-      if (selectedSubjects[i]) {
-        paymentAmount += widget.monthData[i].lessonType == 1
-            ? (widget.monthData[i].subjectPrice! * 4)
-            : widget.monthData[i].lsnFee;
+    for (final fee in widget.monthData) {
+      final bool included =
+          fee.ownFlg == 1 || (selectedSubjects[fee.lsnFeeId] ?? false);
+      if (included) {
+        paymentAmount +=
+            fee.lessonType == 1 ? (fee.subjectPrice! * 4) : fee.lsnFee;
       }
     }
     setState(() {});
@@ -140,41 +159,275 @@ class _Kn02F003LsnPayState extends State<Kn02F003LsnPay> {
     }
   }
 
-  Future<void> _showProcessingDialog() {
-    return showDialog(
+  // 画面初期化：一次性批量取得该月所有课费对应的课程明细，不再懒加载
+  Future<void> fetchAllLessonDetails() async {
+    setState(() => lessonDetailLoading = true);
+
+    final List<String> lsnFeeIds =
+        widget.monthData.map((fee) => fee.lsnFeeId).toList();
+    final String apiUrl =
+        '${KnConfig.apiBaseUrl}${Constants.apiLsnFeeLessonDetailBatch}';
+
+    try {
+      final response = await http.post(
+        Uri.parse(apiUrl),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode(lsnFeeIds),
+      );
+      if (response.statusCode == 200) {
+        final decodedBody = utf8.decode(response.bodyBytes);
+        List<dynamic> data = json.decode(decodedBody);
+        final List<Kn02F002FeeBean> allDetails =
+            data.map((item) => Kn02F002FeeBean.fromJson(item)).toList();
+        for (int i = 0; i < widget.monthData.length; i++) {
+          final String lsnFeeId = widget.monthData[i].lsnFeeId;
+          lessonDetailCache[i] = allDetails
+              .where((detail) => detail.lsnFeeId == lsnFeeId)
+              .toList();
+        }
+      }
+    } catch (e) {
+      print('Failed to load lesson detail batch: $e');
+    }
+
+    setState(() => lessonDetailLoading = false);
+  }
+
+  // 汇总该课费对应的所有课程上课日期（"日/月（星期）"格式逗号拼接，不带类型/调课标签），单行显示用
+  String buildLessonDatesText(int index) {
+    final List<Kn02F002FeeBean>? list = lessonDetailCache[index];
+    if (list == null || list.isEmpty) {
+      return '';
+    }
+    final List<String> dates = [];
+    for (final lsn in list) {
+      if (lsn.scanqrDate == null || lsn.scanqrDate!.isEmpty) {
+        continue;
+      }
+      try {
+        final DateTime date =
+            DateFormat('yyyy-MM-dd HH:mm').parse(lsn.scanqrDate!);
+        final String weekday = DateFormat('EEE', 'en_US').format(date);
+        dates.add('${date.day}/${date.month}（$weekday）');
+      } catch (_) {}
+    }
+    return dates.join(', ');
+  }
+
+  // 取该课费的"代表日期"（第一条课程的签到日期，仅日期部分yyyy-MM-dd），用于多选日期一致性比较
+  String? comparableDateString(int index) {
+    final List<Kn02F002FeeBean>? list = lessonDetailCache[index];
+    if (list == null || list.isEmpty) {
+      return null;
+    }
+    final String? scanqrDate = list.first.scanqrDate;
+    if (scanqrDate == null || scanqrDate.isEmpty) {
+      return null;
+    }
+    try {
+      final DateTime date = DateFormat('yyyy-MM-dd HH:mm').parse(scanqrDate);
+      return DateFormat('yyyy-MM-dd').format(date);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // checkbox可用性：已支付(ownFlg!=0)禁用；未支付时，若"别的"已勾选项目里有月计划课，本项也禁用
+  // （月计划课与课结算/月加课互斥；月计划课自身的checkbox不受此限制，始终可点）
+  // 注：selectedSubjects只装未支付记录，这里天然不会被已支付记录干扰，不需要再额外判断ownFlg
+  bool isCheckboxDisabled(int index) {
+    final fee = widget.monthData[index];
+    if (fee.ownFlg != 0) {
+      return true;
+    }
+    if (fee.lessonType != 1) {
+      for (final other in widget.monthData) {
+        if (other.lsnFeeId != fee.lsnFeeId &&
+            other.lessonType == 1 &&
+            (selectedSubjects[other.lsnFeeId] ?? false)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // checkbox勾选/取消勾选处理
+  void onCheckboxChanged(int index, bool? value) {
+    final fee = widget.monthData[index];
+    setState(() {
+      selectedSubjects[fee.lsnFeeId] = value ?? false;
+      if (value == true && fee.lessonType == 1) {
+        // 月计划课优先：勾选后清空其他所有已勾选的未支付项目，入账日期设为今天
+        // 只遍历selectedSubjects已有的键（即未支付记录），已支付记录不在这个容器里，不会被误清空
+        for (final key in selectedSubjects.keys.toList()) {
+          if (key != fee.lsnFeeId) {
+            selectedSubjects[key] = false;
+          }
+        }
+        selectedDate = DateTime.now();
+      }
+      updatePaymentAmount();
+    });
+
+    if (value == true && fee.lessonType != 1) {
+      resolvePayDateForSelection(index);
+    }
+  }
+
+  // 勾选课结算/月加课时：比较当前所有已勾选(同为课结算/月加课)记录的课程日期，
+  // 全部相同则自动填入入账日期；不同则弹提示框要求手动输入
+  // 注：selectedSubjects只装未支付记录，这里天然不会被已支付记录干扰
+  void resolvePayDateForSelection(int index) {
+    final String? newDateStr = comparableDateString(index);
+    if (newDateStr == null) {
+      return;
+    }
+    final String feeId = widget.monthData[index].lsnFeeId;
+    for (int i = 0; i < widget.monthData.length; i++) {
+      final otherFee = widget.monthData[i];
+      if (otherFee.lsnFeeId == feeId) {
+        continue;
+      }
+      if (!(selectedSubjects[otherFee.lsnFeeId] ?? false)) {
+        continue;
+      }
+      if (otherFee.lessonType == 1) {
+        continue;
+      }
+      final String? otherDateStr = comparableDateString(i);
+      if (otherDateStr != null && otherDateStr != newDateStr) {
+        showDateConflictDialog(index);
+        return;
+      }
+    }
+    try {
+      setState(() => selectedDate = DateFormat('yyyy-MM-dd').parse(newDateStr));
+    } catch (_) {}
+  }
+
+  // 8位纯数字（yyyyMMdd）转合法日期，非法（如9999/99/99、日期不存在）返回null
+  DateTime? parseYyyymmdd(String digits) {
+    if (digits.length != 8) {
+      return null;
+    }
+    final int? year = int.tryParse(digits.substring(0, 4));
+    final int? month = int.tryParse(digits.substring(4, 6));
+    final int? day = int.tryParse(digits.substring(6, 8));
+    if (year == null || month == null || day == null) {
+      return null;
+    }
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+      return null;
+    }
+    final DateTime date = DateTime(year, month, day);
+    // DateTime构造函数对超出范围的日期会自动进位（如2月30日变3月X日），此处拦截
+    if (date.year != year || date.month != month || date.day != day) {
+      return null;
+    }
+    return date;
+  }
+
+  // 多选课程日期不一致时的手动输入提示框：纯数字输入(yyyyMMdd)，确定后格式化为yyyy-MM-dd；
+  // 取消则把这次导致冲突的checkbox(conflictIndex)还原为未选中，保证已选中的记录始终以第一次选中的为参照标准
+  void showDateConflictDialog(int conflictIndex) {
+    final TextEditingController controller = TextEditingController();
+    String? errorText;
+    showDialog(
       context: context,
-      barrierDismissible: false, // 用户不能通过点击对话框外部来关闭
-      builder: (BuildContext context) {
-        return WillPopScope(
-          onWillPop: () async => false, // 禁止返回键关闭
-          child: const AlertDialog(
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            title: const Text('入账日期不一致'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text('正在处理学费入账......'),
+                const Text('不是同一个支付日期，请输入入账日期'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: controller,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(8),
+                  ],
+                  decoration: InputDecoration(
+                    hintText: 'yyyyMMdd',
+                    errorText: errorText,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
               ],
             ),
-          ),
-        );
-      },
+            actions: [
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    selectedSubjects[widget.monthData[conflictIndex].lsnFeeId] =
+                        false;
+                    updatePaymentAmount();
+                  });
+                  Navigator.of(dialogContext).pop();
+                },
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: () {
+                  final DateTime? parsed = parseYyyymmdd(controller.text);
+                  if (parsed == null) {
+                    setDialogState(() => errorText = '请输入合法的日期（yyyyMMdd）');
+                    return;
+                  }
+                  setState(() => selectedDate = parsed);
+                  Navigator.of(dialogContext).pop();
+                },
+                child: const Text('确定'),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 
+  // 科目名称文字颜色：已结算(ownFlg==1)维持灰色不变；未结算(ownFlg==0)时，
+  // 勾选checkbox后按lessonType变色（月计划天蓝/月加课粉红/课结算浅绿），未勾选保持黑色
+  Color subjectTextColor(Kn02F002FeeBean fee) {
+    if (fee.ownFlg == 1) {
+      return Colors.grey;
+    }
+    if (selectedSubjects[fee.lsnFeeId] ?? false) {
+      switch (fee.lessonType) {
+        case 1:
+          return LessonTypeColors.scheduledColor;
+        case 2:
+          return LessonTypeColors.extraColor;
+        default:
+          return LessonTypeColors.payPerLessonColor;
+      }
+    }
+    return Colors.black87;
+  }
+
   Future<void> saveLsnPay() async {
-    // 显示“正在处理学费入账....”进度条
-    _showProcessingDialog();
+    // A类：显示进度对话框
+    final dismiss = KnDialog.showLoading(
+      context, widget.knBgColor, widget.knFontColor,
+      KnMsg.i.loadingLsnFeePay,
+    );
 
     final String apiLsnSaveUrl =
         '${KnConfig.apiBaseUrl}${Constants.apiStuPaySave}';
     List<Kn02F004UnpaidBean> selectedFees = [];
 
-    for (int i = 0; i < widget.monthData.length; i++) {
-      if (selectedSubjects[i] && widget.monthData[i].ownFlg == 0) {
+    // selectedSubjects只装未支付记录，这里不需要再判断ownFlg
+    for (final fee in widget.monthData) {
+      if (selectedSubjects[fee.lsnFeeId] ?? false) {
         selectedFees.add(Kn02F004UnpaidBean(
-          lsnFeeId: widget.monthData[i].lsnFeeId,
-          lsnPay: widget.monthData[i].lsnFee,
+          lsnFeeId: fee.lsnFeeId,
+          lsnPay: fee.lsnFee,
           payMonth: widget.monthData.first.lsnMonth,
           payDate: selectedDate.toString(),
           bankId: selectedBankId!,
@@ -189,97 +442,72 @@ class _Kn02F003LsnPayState extends State<Kn02F003LsnPay> {
         body: json.encode(selectedFees),
       );
 
-      // 关闭进度对话框
-      if (mounted) {
-        Navigator.of(context).pop(); // 关闭进度对话框
-      }
+      // API 响应后先关闭 Loading 对话框，再处理结果
+      dismiss();
 
       if (response.statusCode == 200) {
-        // ignore: use_build_context_synchronously
-        Navigator.pop(context, true);
+        if (mounted) {
+          // ignore: use_build_context_synchronously
+          Navigator.pop(context, true);
+        }
       } else {
-        showErrorDialog('保存学费支付失败。错误码：${response.statusCode}');
+        if (mounted) {
+          KnDialog.showInfo(
+            context, widget.knBgColor, widget.knFontColor,
+            KnMsg.i.titleError,
+            '保存学费支付失败。错误码：${response.statusCode}',
+          );
+        }
       }
     } catch (e) {
-      // 确保发生错误时也关闭进度对话框
+      // 异常时也先关闭 Loading 对话框，再显示错误
+      dismiss();
       if (mounted) {
-        Navigator.of(context).pop(); // 关闭进度对话框
+        KnDialog.showInfo(
+          context, widget.knBgColor, widget.knFontColor,
+          KnMsg.i.titleError,
+          '网络错误：$e',
+        );
       }
-      showErrorDialog('网络错误：$e');
     }
   }
 
-  void showErrorDialog(String message) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('错误'),
-          content: Text(message),
-          actions: <Widget>[
-            TextButton(
-              child: const Text('确定'),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   void validateAndSave() {
-    if (!selectedSubjects.contains(true)) {
-      showErrorDialog('请选择要入账的课程');
+    if (!selectedSubjects.values.contains(true)) {
+      // C类：未选择课程提示
+      KnDialog.showInfo(
+        context, widget.knBgColor, widget.knFontColor,
+        KnMsg.i.titleError,
+        '请选择要入账的课程',
+      );
     } else if (selectedBankId == null) {
-      showErrorDialog('请选择银行名称');
+      // C类：未选择银行提示
+      KnDialog.showInfo(
+        context, widget.knBgColor, widget.knFontColor,
+        KnMsg.i.titleError,
+        '请选择银行名称',
+      );
     } else {
       saveLsnPay();
     }
   }
 
-  // 修改：添加确认对话框
-  Future<void> showConfirmDialog(String lsnPayId, String lsnFeeId) async {
-    return showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      // [Flutter页面主题改造] 2026-01-21 使用主题字体样式
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('确认',
-              style: KnElementTextStyle.dialogTitle(context,
-                  color: Constants.lsnfeeThemeColor)),
-          content: Text('您确定要撤销这笔支付吗？',
-              style: KnElementTextStyle.dialogContent(context)),
-          actions: <Widget>[
-            TextButton(
-              child: Text('取消',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Colors.red)),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-            TextButton(
-              child: Text('确认',
-                  style: KnElementTextStyle.buttonText(context,
-                      color: Constants.lsnfeeThemeColor)),
-              onPressed: () {
-                Navigator.of(context).pop();
-                restorePayment(lsnPayId, lsnFeeId);
-                widget.isAllPaid = false;
-              },
-            ),
-          ],
-        );
+  // B类：撤销支付确认对话框
+  void showConfirmDialog(String lsnPayId, String lsnFeeId, String payMonth) {
+    KnDialog.showConfirm(
+      context, widget.knBgColor, widget.knFontColor,
+      KnMsg.i.titleConfirm,
+      KnMsg.i.confirmPaymentUndo,
+      onConfirm: () async {
+        restorePayment(lsnPayId, lsnFeeId, payMonth);
+        widget.isAllPaid = false;
       },
     );
   }
 
-  Future<void> restorePayment(String lsnPayId, String lsnFeeId) async {
+  Future<void> restorePayment(String lsnPayId, String lsnFeeId, String payMonth) async {
     final String apiStuPayRestoreUrl =
-        '${KnConfig.apiBaseUrl}${Constants.apiStuPayRestore}/$lsnPayId/$lsnFeeId';
+        '${KnConfig.apiBaseUrl}${Constants.apiStuPayRestore}/$lsnPayId/$lsnFeeId/$payMonth';
     try {
       final response = await http.delete(Uri.parse(apiStuPayRestoreUrl));
       if (response.statusCode == 200) {
@@ -288,15 +516,28 @@ class _Kn02F003LsnPayState extends State<Kn02F003LsnPay> {
               .indexWhere((element) => element.lsnFeeId == lsnFeeId);
           if (index != -1) {
             widget.monthData[index].ownFlg = 0;
-            selectedSubjects[index] = false;
+            // 撤销支付后该记录变为未支付，此时才让它进入选中容器（默认未勾选）
+            selectedSubjects[lsnFeeId] = false;
           }
         });
         updatePaymentAmount();
       } else {
-        showErrorDialog('撤销支付失败。错误码：${response.statusCode}');
+        if (mounted) {
+          KnDialog.showInfo(
+            context, widget.knBgColor, widget.knFontColor,
+            KnMsg.i.titleError,
+            '撤销支付失败。错误码：${response.statusCode}',
+          );
+        }
       }
     } catch (e) {
-      showErrorDialog('网络错误：$e');
+      if (mounted) {
+        KnDialog.showInfo(
+          context, widget.knBgColor, widget.knFontColor,
+          KnMsg.i.titleError,
+          '网络错误：$e',
+        );
+      }
     }
   }
 
@@ -382,194 +623,256 @@ class _Kn02F003LsnPayState extends State<Kn02F003LsnPay> {
     );
   }
 
+  // [UI改善] 2026-03-06 改为 Dialog 弹窗形式，消除空旷感
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: KnAppBar(
-          title:
-              '${widget.monthData.first.stuName} ${widget.monthData.first.month}月份的学费账单',
-          subtitle: "${widget.pagePath} >> $titleName",
-          context: context,
-          appBarBackgroundColor: widget.knBgColor,
-          titleColor: Color.fromARGB(
-              widget.knFontColor.alpha,
-              widget.knFontColor.red - 20,
-              widget.knFontColor.green - 20,
-              widget.knFontColor.blue - 20),
-          // [Flutter页面主题改造] 2026-01-26 副标题背景使用主题色的深色版本
-          subtitleBackgroundColor: Color.fromARGB(
-              widget.knBgColor.alpha,
-              (widget.knBgColor.red * 0.6).round(),
-              (widget.knBgColor.green * 0.6).round(),
-              (widget.knBgColor.blue * 0.6).round()),
-          addInvisibleRightButton: false,
-          currentNavIndex: 1,
-          subtitleTextColor: Colors.white,
-          titleFontSize: 20.0,
-          subtitleFontSize: 12.0,
-          refreshPreviousPage: true), //刷新上一页面
-      // 修改: 更新body部分的布局和样式
-      body: Column(
-        children: [
-          // 修改: 调整课程列表的样式
-          Expanded(
-            child: ListView.builder(
-              itemCount: widget.monthData.length,
-              itemBuilder: (context, index) {
-                final fee = widget.monthData[index];
-                final lessonTypeText = fee.lessonType == 0
-                    ? '结算课'
-                    : fee.lessonType == 1
-                        ? '月计划'
-                        : '月加课';
-                bool isPaymentToday = false;
-                if (fee.payDate != null && fee.payDate!.isNotEmpty) {
-                  try {
-                    final paymentDate = DateTime.parse(fee.payDate!);
-                    isPaymentToday =
-                        DateFormat('yyyy-MM-dd').format(paymentDate) ==
-                            DateFormat('yyyy-MM-dd').format(DateTime.now());
-                  } catch (e) {
-                    print('Invalid date format: ${fee.payDate}');
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 500),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ── 标题栏 ──
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: widget.knBgColor,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(12)),
+              ),
+              child: Text(
+                '${widget.monthData.first.stuName} ${widget.monthData.first.month}月份的学费账单',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: widget.knFontColor,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            // ── 课程列表（紧凑行，最大高度可滚动）──
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 280),
+              child: lessonDetailLoading
+                  ? SizedBox(
+                      height: 100,
+                      child: Center(
+                        child: CircularProgressIndicator(
+                            color: widget.knBgColor),
+                      ),
+                    )
+                  : SingleChildScrollView(
+                      child: Column(
+                        children:
+                            List.generate(widget.monthData.length, (index) {
+                          final fee = widget.monthData[index];
+                          final lessonTypeText = fee.lessonType == 0
+                              ? '结算课'
+                              : fee.lessonType == 1
+                                  ? '月计划'
+                                  : '月加课';
+                          final amount = fee.lessonType == 1
+                              ? (fee.subjectPrice! * 4)
+                              : fee.lsnFee;
+                          bool isPaymentToday = false;
+                          if (fee.payDate != null && fee.payDate!.isNotEmpty) {
+                            try {
+                              final paymentDate = DateTime.parse(fee.payDate!);
+                              isPaymentToday = DateFormat('yyyy-MM-dd')
+                                      .format(paymentDate) ==
+                                  DateFormat('yyyy-MM-dd')
+                                      .format(DateTime.now());
+                            } catch (_) {}
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 3),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 32,
+                                  child: Checkbox(
+                                    visualDensity: VisualDensity.compact,
+                                    value: fee.ownFlg == 1
+                                        ? true
+                                        : (selectedSubjects[fee.lsnFeeId] ??
+                                            false),
+                                    onChanged: isCheckboxDisabled(index)
+                                        ? null
+                                        : (bool? value) =>
+                                            onCheckboxChanged(index, value),
+                                  ),
+                                ),
+                                Text(
+                                  '${fee.subjectName} ($lessonTypeText)',
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    decoration: fee.ownFlg == 1
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                    color: subjectTextColor(fee),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    buildLessonDatesText(index),
+                                    textAlign: TextAlign.center,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    softWrap: false,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: subjectTextColor(fee),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '\$${amount.toStringAsFixed(2)}',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: subjectTextColor(fee),
+                                  ),
+                                ),
+                                if (fee.ownFlg == 1 && isPaymentToday)
+                                  SizedBox(
+                                    width: 32,
+                                    child: IconButton(
+                                      padding: EdgeInsets.zero,
+                                      icon: const Icon(Icons.more_vert,
+                                          size: 16),
+                                      onPressed: () => showConfirmDialog(
+                                          fee.lsnPayId,
+                                          fee.lsnFeeId,
+                                          fee.lsnMonth),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ),
+                    ),
+            ),
+            const Divider(height: 1),
+            // ── 汇总行 ──
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('合计: \$${totalFee.toStringAsFixed(2)}',
+                      style:
+                          const TextStyle(fontWeight: FontWeight.bold)),
+                  Text('实付: \$${paymentAmount.toStringAsFixed(2)}',
+                      style: const TextStyle(color: Colors.green)),
+                  Text(
+                      '剩余: \$${(totalFee - paymentAmount).toStringAsFixed(2)}',
+                      style: const TextStyle(color: Colors.red)),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            // ── 银行选择 ──
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+              child: GestureDetector(
+                onTap: _showBankPicker,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      vertical: 10, horizontal: 12),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.grey),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(selectedBankId != null
+                          ? bankList.firstWhere((bank) =>
+                              bank['bankId'] == selectedBankId)['bankName']
+                          : '选择银行'),
+                      const Icon(Icons.arrow_drop_down),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            // ── 入账日期 ──
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: GestureDetector(
+                onTap: () async {
+                  final DateTime now = DateTime.now();
+                  final DateTime? picked = await showDatePicker(
+                    context: context,
+                    initialDate: selectedDate,
+                    firstDate: DateTime(now.year, 1, 1),
+                    lastDate: DateTime(now.year, 12, 31),
+                    selectableDayPredicate: (DateTime date) =>
+                        date.day >= 1 && date.day <= 31,
+                    initialEntryMode: DatePickerEntryMode.calendarOnly,
+                  );
+                  if (picked != null && picked != selectedDate) {
+                    setState(() {
+                      selectedDate = picked;
+                    });
                   }
-                }
-                return Card(
-                  margin:
-                      const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-                  child: ListTile(
-                    leading: Checkbox(
-                      value: selectedSubjects[index],
-                      onChanged: fee.ownFlg == 0
-                          ? (bool? value) {
-                              setState(() {
-                                selectedSubjects[index] = value!;
-                                updatePaymentAmount();
-                              });
-                            }
-                          : null,
-                    ),
-                    title: Text('${fee.subjectName} ($lessonTypeText)'),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('课费: \$${fee.lsnFee.toStringAsFixed(2)}'),
-                        Text('单价: \$${fee.subjectPrice}/节'),
-                        Text('上课节数: ${fee.lsnCount}'),
-                      ],
-                    ),
-                    trailing: fee.ownFlg == 1 && isPaymentToday
-                        ? IconButton(
-                            icon: const Icon(Icons.more_vert),
-                            onPressed: () {
-                              showConfirmDialog(fee.lsnPayId, fee.lsnFeeId);
-                            },
-                          )
-                        : null,
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      vertical: 10, horizontal: 12),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.grey),
+                    borderRadius: BorderRadius.circular(4),
                   ),
-                );
-              },
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                          '入账日期: ${DateFormat('yyyy-MM-dd').format(selectedDate)}'),
+                      const Icon(Icons.calendar_today),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
-          // 修改: 调整底部结算区域的样式
-          Container(
-            padding: const EdgeInsets.all(16),
-            color: Colors.grey[200],
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('合计: \$${totalFee.toStringAsFixed(2)}'),
-                    Text('支付: \$${paymentAmount.toStringAsFixed(2)}'),
-                    Text(
-                        '剩余: \$${(totalFee - paymentAmount).toStringAsFixed(2)}'),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                // 修改: 使用GestureDetector来触发银行选择器
-                GestureDetector(
-                  onTap: _showBankPicker,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 12, horizontal: 16),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(selectedBankId != null
-                            ? bankList.firstWhere((bank) =>
-                                bank['bankId'] == selectedBankId)['bankName']
-                            : '选择银行'),
-                        const Icon(Icons.arrow_drop_down),
-                      ],
+            // ── 操作按钮 ──
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(false),
+                      child: const Text('取消'),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                // 修改: 调整日期选择器的样式
-                GestureDetector(
-                  onTap: () async {
-                    // 获取当前时间
-                    DateTime now = DateTime.now();
-                    // 设置可选时间范围为当前年份的全年
-                    DateTime firstDate = DateTime(now.year, 1, 1);
-                    DateTime lastDate = DateTime(now.year, 12, 31);
-
-                    final DateTime? picked = await showDatePicker(
-                      context: context,
-                      initialDate: selectedDate,
-                      firstDate: firstDate,
-                      lastDate: lastDate,
-                      selectableDayPredicate: (DateTime date) {
-                        // 判断这个日期在这个月的第几天
-                        int dayOfMonth = date.day;
-                        // 只要是这个月的日期就返回true
-                        return dayOfMonth >= 1 && dayOfMonth <= 31;
-                      },
-                      initialEntryMode:
-                          DatePickerEntryMode.calendarOnly, // 直接显示日历视图
-                    );
-                    if (picked != null && picked != selectedDate) {
-                      setState(() {
-                        selectedDate = picked;
-                      });
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 12, horizontal: 16),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                            '入账日期: ${DateFormat('yyyy-MM-dd').format(selectedDate)}'),
-                        const Icon(Icons.calendar_today),
-                      ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: !widget.isAllPaid ? validateAndSave : null,
+                      style: ElevatedButton.styleFrom(
+                        foregroundColor: widget.knFontColor,
+                        backgroundColor: widget.knBgColor,
+                        minimumSize: const Size(double.infinity, 44),
+                      ),
+                      child: const Text('学费入账'),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                // 修改: 调整学费入账按钮的样式
-                ElevatedButton(
-                  onPressed: !widget.isAllPaid ? validateAndSave : null,
-                  style: ElevatedButton.styleFrom(
-                    foregroundColor: widget.knFontColor,
-                    backgroundColor: widget.knBgColor,
-                    minimumSize: const Size(double.infinity, 50),
-                  ),
-                  child: const Text('学费入账'),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

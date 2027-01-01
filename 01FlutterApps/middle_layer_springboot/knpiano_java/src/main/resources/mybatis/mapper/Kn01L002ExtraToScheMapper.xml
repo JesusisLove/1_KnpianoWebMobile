@@ -64,7 +64,7 @@ https://mybatis.org/mybatis-3/getting-started.html
         FROM       v_info_all_extra_lsns allextra
         INNER JOIN t_mst_student stu ON allextra.stu_id = stu.stu_id
         INNER JOIN t_mst_subject sub ON allextra.subject_id = sub.subject_id
-        INNER JOIN t_info_subject_edaban eda ON allextra.subject_id = eda.subject_id
+        INNER JOIN v_info_subject_edaban eda ON allextra.subject_id = eda.subject_id
             AND allextra.subject_sub_id = eda.subject_sub_id
         INNER JOIN latest_subject_info_by_yyyymmdd doc
                 ON allextra.stu_id = doc.stu_id
@@ -121,7 +121,7 @@ https://mybatis.org/mybatis-3/getting-started.html
             ) subquery 
             WHERE subquery.rn = 1
         )
-        SELECT  
+        SELECT
             stu.stu_name,
             sub.subject_name,
             eda.subject_sub_name,
@@ -136,6 +136,7 @@ https://mybatis.org/mybatis-3/getting-started.html
             allextra.lsn_adjusted_date,
             allextra.extra_to_dur_date,
             allextra.scanqr_date,
+            allextra.bad_debt_flg,
             case
 				when allextra.extra_to_dur_date is not null
                 then allextra.schedual_date
@@ -150,7 +151,7 @@ https://mybatis.org/mybatis-3/getting-started.html
         FROM       v_info_all_extra_lsns allextra
         INNER JOIN t_mst_student stu ON allextra.stu_id = stu.stu_id
         INNER JOIN t_mst_subject sub ON allextra.subject_id = sub.subject_id
-        INNER JOIN t_info_subject_edaban eda ON allextra.subject_id = eda.subject_id
+        INNER JOIN v_info_subject_edaban eda ON allextra.subject_id = eda.subject_id
                                                         AND allextra.subject_sub_id = eda.subject_sub_id
         INNER JOIN latest_subject_info_by_yyyymmdd doc
                 ON allextra.stu_id = doc.stu_id
@@ -164,6 +165,7 @@ https://mybatis.org/mybatis-3/getting-started.html
             </if>
             AND substring(allextra.schedual_date,1,4) = #{year}
         </where>
+        ORDER BY allextra.subject_id ASC, allextra.subject_sub_id ASC, allextra.scanqr_date DESC
     </select>
 
     <!-- Web页面点击检索按钮时执行改SQL -->
@@ -238,7 +240,7 @@ https://mybatis.org/mybatis-3/getting-started.html
             FROM v_info_all_extra_lsns allextra
             INNER JOIN t_mst_student stu ON allextra.stu_id = stu.stu_id
             INNER JOIN t_mst_subject sub ON allextra.subject_id = sub.subject_id
-            INNER JOIN t_info_subject_edaban eda ON allextra.subject_id = eda.subject_id 
+            INNER JOIN v_info_subject_edaban eda ON allextra.subject_id = eda.subject_id 
                                                 AND allextra.subject_sub_id = eda.subject_sub_id
             INNER JOIN latest_subject_info_by_yyyymmdd doc ON allextra.stu_id = doc.stu_id
                                               AND allextra.subject_id = doc.subject_id
@@ -295,11 +297,12 @@ https://mybatis.org/mybatis-3/getting-started.html
                 else allextra.pay_flg 
             end as pay_flg,
             tosche.is_good_change,
-            tosche.memo_reason 
-        FROM            v_info_all_extra_lsns allextra              
-        INNER JOIN      t_mst_student stu ON allextra.stu_id = stu.stu_id        
-        INNER JOIN      t_mst_subject sub ON allextra.subject_id = sub.subject_id     
-        INNER JOIN      t_info_subject_edaban eda ON allextra.subject_id = eda.subject_id              
+            tosche.memo_reason,
+            allextra.bad_debt_flg
+        FROM            v_info_all_extra_lsns allextra
+        INNER JOIN      t_mst_student stu ON allextra.stu_id = stu.stu_id
+        INNER JOIN      t_mst_subject sub ON allextra.subject_id = sub.subject_id
+        INNER JOIN      v_info_subject_edaban eda ON allextra.subject_id = eda.subject_id
                                                  AND allextra.subject_sub_id = eda.subject_sub_id
         <!-- INNER JOIN      v_latest_subject_info_from_student_document doc
                                     ON allextra.stu_id = doc.stu_id
@@ -441,5 +444,71 @@ https://mybatis.org/mybatis-3/getting-started.html
         DELETE FROM t_info_lesson_extra_to_sche WHERE lesson_id = #{lessonId}
     </delete>
 
-    
+    <!-- ===== 以下为批量加课换正课（Web版）新增SQL ===== -->
+
+    <!-- Step1: 按科目查询在课学生 -->
+    <select id="getActiveStudentsBySubject" resultType="com.liu.springboot04web.bean.Kn01L002ExtraToScheBean">
+        SELECT DISTINCT
+            doc.stu_id   AS stuId,
+            doc.stu_name AS stuName,
+            doc.nik_name AS nikName
+        FROM v_latest_subject_info_from_student_document doc
+        INNER JOIN t_mst_student stu ON doc.stu_id = stu.stu_id
+        WHERE doc.subject_id = #{subjectId}
+          AND stu.del_flg = 0
+        ORDER BY doc.stu_name
+    </select>
+
+    <!-- Step2: 查询指定学生该科目当年的未签到课程日期（用于换正课日期快速选择） -->
+    <select id="getUnsignedLessonDates" resultType="com.liu.springboot04web.bean.Kn01L002LsnBean">
+        SELECT
+            COALESCE(lsn.lsn_adjusted_date, lsn.schedual_date) AS schedualDate
+        FROM v_info_lesson lsn
+        WHERE lsn.stu_id     = #{stuId}
+          AND lsn.subject_id = #{subjectId}
+          AND lsn.scanqr_date IS NULL
+          AND YEAR(COALESCE(lsn.lsn_adjusted_date, lsn.schedual_date)) = YEAR(CURDATE())
+        ORDER BY COALESCE(lsn.lsn_adjusted_date, lsn.schedual_date)
+    </select>
+
+    <!-- Step2: 批量查询多个学生的未消化加课 -->
+    <select id="getBatchUndigestedExtras" resultType="com.liu.springboot04web.bean.Kn01L002ExtraToScheBean">
+        SELECT
+            stu.stu_name         AS stuName,
+            stu.nik_name         AS nikName,
+            sub.subject_name     AS subjectName,
+            eda.subject_sub_name AS subjectSubName,
+            allextra.lesson_id         AS lessonId,
+            allextra.stu_id            AS stuId,
+            allextra.subject_id        AS subjectId,
+            allextra.subject_sub_id    AS subjectSubId,
+            allextra.class_duration    AS classDuration,
+            allextra.scanqr_date       AS scanQrDate,
+            allextra.schedual_date     AS schedualDate,
+            allextra.lsn_adjusted_date AS lsnAdjustedDate,
+            allextra.bad_debt_flg      AS badDebtFlg
+        FROM v_info_all_extra_lsns allextra
+        INNER JOIN t_mst_student stu
+            ON allextra.stu_id = stu.stu_id
+        INNER JOIN t_mst_subject sub
+            ON allextra.subject_id = sub.subject_id
+        INNER JOIN v_info_subject_edaban eda
+            ON allextra.subject_id = eda.subject_id
+           AND allextra.subject_sub_id = eda.subject_sub_id
+        WHERE allextra.stu_id IN
+            <foreach collection="stuIds" item="stuId" open="(" separator="," close=")">
+                #{stuId}
+            </foreach>
+          AND allextra.subject_id = #{subjectId}
+          AND allextra.extra_to_dur_date IS NULL
+          AND allextra.pay_flg = 0
+          AND YEAR(allextra.schedual_date) BETWEEN YEAR(CURDATE()) - 1 AND YEAR(CURDATE())
+        ORDER BY stu.stu_name, allextra.schedual_date
+    </select>
+
+    <!-- 坏账检查：查询该 lessonId 是否在坏账通缉犯名单（v_info_bad_debt_lesson）中 -->
+    <select id="checkBadDebt" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM v_info_bad_debt_lesson WHERE lesson_id = #{lessonId}
+    </select>
+
 </mapper>

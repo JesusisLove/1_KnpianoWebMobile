@@ -130,12 +130,13 @@ CREATE TABLE `t_mst_subject` (
 CREATE TABLE `t_info_subject_edaban` (
   `subject_id` varchar(255) NOT NULL,
   `subject_sub_id` varchar(255) NOT NULL,
+  `subject_year` int NOT NULL,
   `subject_sub_name` varchar(20) DEFAULT NULL,
   `subject_price` float DEFAULT NULL,
   `del_flg` int DEFAULT '0',
   `create_date` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `update_date` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`subject_id`,`subject_sub_id`),
+  PRIMARY KEY (`subject_id`,`subject_sub_id`,`subject_year`),
   CONSTRAINT subject_edaban FOREIGN KEY (subject_id) REFERENCES t_mst_subject(subject_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -243,6 +244,8 @@ CREATE TABLE `t_info_lesson_fee` (
   `lsn_fee` float DEFAULT NULL,
   `lsn_month` varchar(7) DEFAULT NULL,
   `own_flg` int DEFAULT '0',
+  `bad_debt_flg` int DEFAULT '0' COMMENT '坏账标记: 0=正常, 1=坏账',
+  `memo` varchar(500) DEFAULT NULL COMMENT '坏账处理理由',
   `del_flg` int DEFAULT '0',
   `create_date` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `update_date` timestamp NULL DEFAULT NULL,
@@ -328,7 +331,7 @@ CREATE TABLE `t_info_lesson_extra_to_sche` (
   `new_lsn_fee` decimal(4,0) DEFAULT NULL,
   `new_scanqr_date` datetime DEFAULT NULL,
   `is_good_change` int DEFAULT NULL,
-  `memo_reason` varchar(255) NOT NULL,
+  `memo_reason` varchar(255) DEFAULT NULL,
   `new_own_flg` int DEFAULT '0',
   INDEX idx_fee_id_date (new_lsn_fee_id, new_scanqr_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -374,6 +377,8 @@ CREATE TABLE t_batch_job_config (
     cron_description VARCHAR(255) NOT NULL COMMENT 'Cron描述',
     target_description VARCHAR(255) NOT NULL COMMENT '目标描述',
     batch_enabled BOOLEAN NOT NULL DEFAULT TRUE COMMENT '是否启用批处理',
+    new_year_week_schedule BOOLEAN NOT NULL DEFAULT FALSE COMMENT '跨年那一周是否自动排课（只有KNDB4010使用）',
+    second_week_schedule BOOLEAN NOT NULL DEFAULT FALSE COMMENT '新年第二周是否自动排课（只有KNDB4010使用）',
     PRIMARY KEY (job_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='批处理作业配置表';
 
@@ -386,3 +391,16 @@ CREATE TABLE t_batch_mail_config (
     mail_content_for_user TEXT COMMENT '给用户的邮件内容',
     PRIMARY KEY (job_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='批处理邮件配置表';
+
+-- DROP TABLE IF EXISTS `t_batch_empty_month_stu_list`;
+-- 空月课费已处理学生清单（KNDB2060 空月课费自动生成批处理使用）
+-- 一个学生的一个科目一年一行；在此表中的学生，批处理不再收集，保证每年只处理一次
+CREATE TABLE `t_batch_empty_month_stu_list` (
+  `stu_id` VARCHAR(32) NOT NULL COMMENT '学生ID',
+  `subject_id` VARCHAR(32) NOT NULL COMMENT '科目ID',
+  `lsn_year` VARCHAR(4) NOT NULL COMMENT '年度（yyyy）',
+  `months_completed` INT NOT NULL COMMENT '达成月份（累计达到43节的月份）',
+  `empty_months` VARCHAR(32) NOT NULL COMMENT '空月（逗号分隔，例：10,11,12；含Web画面已手动生成的月份）',
+  `create_date` timestamp NULL DEFAULT CURRENT_TIMESTAMP COMMENT '登记日期',
+  PRIMARY KEY (`stu_id`, `subject_id`, `lsn_year`)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='空月课费已处理学生清单';

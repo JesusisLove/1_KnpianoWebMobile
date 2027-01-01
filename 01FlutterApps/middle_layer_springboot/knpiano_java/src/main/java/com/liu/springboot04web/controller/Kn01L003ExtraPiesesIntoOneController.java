@@ -234,15 +234,23 @@ public class Kn01L003ExtraPiesesIntoOneController {
             }
 
             // ④ 把在②保存的新的拼凑出来的1节加课执行签到处理
+            /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正开始 */
+            // 原因：签到时子科目被纠正的话，要在成功消息后面显示结果报告（含理由）。
+            String signResultMessage = null;
             try {
-                kn01L003ExtraPiesesIntoOneDao.excuteSign(knLsn001Bean);
+                // kn01L003ExtraPiesesIntoOneDao.excuteSign(knLsn001Bean);
+                signResultMessage = kn01L003ExtraPiesesIntoOneDao.excuteSign(knLsn001Bean);
             } catch (Exception e) {
                 throw new RuntimeException("执行签到处理失败: " + e.getMessage(), e);
             }
 
             // 成功消息
-            redirectAttributes.addFlashAttribute("successMessage", 
-                "成功将拼凑来源 [" + sourceIds + "] 转换为完整课程！新课程ID: " + knLsn001Bean.getLessonId());
+            // redirectAttributes.addFlashAttribute("successMessage",
+            //     "成功将拼凑来源 [" + sourceIds + "] 转换为完整课程！新课程ID: " + knLsn001Bean.getLessonId());
+            redirectAttributes.addFlashAttribute("successMessage",
+                "成功将拼凑来源 [" + sourceIds + "] 转换为完整课程！新课程ID: " + knLsn001Bean.getLessonId()
+                + (signResultMessage != null ? " " + signResultMessage : ""));
+            /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 修正结束 */
                 
         } catch (IllegalArgumentException e) {
             // 参数验证异常

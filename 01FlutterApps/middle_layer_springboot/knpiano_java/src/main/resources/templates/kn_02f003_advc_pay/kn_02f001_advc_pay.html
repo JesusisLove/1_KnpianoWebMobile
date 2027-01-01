@@ -285,6 +285,9 @@
                         </div>
                     </div>
 
+                    <!-- 2026-12-16 执行后提示不显示的修正：下面 4 个是当年调查提示不显示时留下的调试用框，
+                         提示能显示以后同一句错误会重复显示，所以停用，只保留最后一个 id="errorMessageDiv" 的框 -->
+                    <!--/*
                     <div th:if="${errorMessage}" class="alert alert-danger" th:text="${errorMessage}"></div>
                     <div th:if="${errorMessage}" class="alert alert-danger">
                         错误信息：[[${errorMessage}]]
@@ -297,6 +300,7 @@
                         style="color: black !important; display: block !important;">
                         [[${errorMessage}]]
                     </div>
+                    */-->
                     <div id="errorMessageDiv" th:if="${errorMessage}" class="alert alert-danger"
                         th:text="${errorMessage}"></div>
 
@@ -389,7 +393,7 @@
                 </form>
 
                 <hr />
-                <b>第二步：选中👆预支付的科目，选择👇要支付的银行名称，执行课费预支付</b>
+                <b>第二步：选中👆预支付的科目，选择👇要支付的银行名称和入账日期，执行课费预支付</b>
                 <hr />
                 <!-- 课费预支付按钮和银行选择 -->
                 <div class="mt-3 payment-controls">
@@ -402,6 +406,15 @@
                                 th:selected="${element.key == (selectedinfo != null ? selectedinfo.bankId : iterStat.index == 0)}">
                             </option>
                         </select>
+                    </div>
+                    <!-- 2026-12-23 预支付入账日期：默认今天，可选去年 1 月 1 日～今天；不填写时后台用当天日期 -->
+                    <div class="form-group d-flex align-items-center mr-3 mb-0">
+                        <label for="payDateInput" class="mr-2 mb-0">入账日期</label>
+                        <input type="date" class="form-control bank-select" id="payDateInput"
+                            th:with="today=${#dates.createNow()}"
+                            th:value="${#dates.format(today, 'yyyy-MM-dd')}"
+                            th:min="${(#dates.year(today) - 1) + '-01-01'}"
+                            th:max="${#dates.format(today, 'yyyy-MM-dd')}">
                     </div>
                     <button type="button" id="prepayButton" class="btn btn-green btn-execute">课费预支付</button>
                 </div>
@@ -488,6 +501,8 @@
         var errorMessage = /*[[${errorMessage}]]*/ null;
         // [Bug Fix 2026-02-11] 使用Thymeleaf获取正确的上下文路径URL
         var executeApiUrl = /*[[@{/kn_advc_pay_lsn_execute}]]*/ '/kn_advc_pay_lsn_execute';
+        // 2026-12-16 执行后提示不显示的修正：执行后由画面自己跳回的首页URL
+        var indexPageUrl = /*[[@{/kn_advc_pay_lsn}]]*/ '/kn_advc_pay_lsn';
 
         document.addEventListener('DOMContentLoaded', function () {
             console.log("DOMContentLoaded event fired");
@@ -499,10 +514,12 @@
                 document.getElementById('successMessageDiv').style.display = 'block';
             }
 
-            if (errorMessage && errorMessage !== 'null') {
-                document.getElementById('errorMessageContent').textContent = errorMessage;
-                document.getElementById('errorMessageDiv').style.display = 'block';
-            }
+            // 2026-12-16 执行后提示不显示的修正：画面里没有 errorMessageContent 这个元素，执行到这里会报错，
+            // 后面的年度下拉框监听也就设不上了。错误提示已经由上面 id="errorMessageDiv" 的框在后台直接显示，这段不再需要。
+            // if (errorMessage && errorMessage !== 'null') {
+            //     document.getElementById('errorMessageContent').textContent = errorMessage;
+            //     document.getElementById('errorMessageDiv').style.display = 'block';
+            // }
 
             // 🔧 2026-01-08 修复：添加年度变化监听器，当年度变化时自动提交表单重新查询学生列表
             document.getElementById('lsnfeeyear').addEventListener('change', function() {
@@ -528,6 +545,13 @@
 
             if (!bankId) {
                 KnDialog.alert('请选择银行', '输入提示');
+                return;
+            }
+
+            // 2026-12-23 预支付入账日期：手工输入了范围外或不完整的日期时不执行（不填写可以执行，后台用当天日期）
+            var payDateInput = document.getElementById('payDateInput');
+            if (!payDateInput.checkValidity()) {
+                KnDialog.alert('入账日期请输入 ' + payDateInput.min + '～' + payDateInput.max + ' 之间的日期。', '输入提示');
                 return;
             }
 
@@ -559,7 +583,7 @@
             });
 
             if (selectedRows.length > 0) {
-                sendDataToServer(selectedRows, bankId);
+                sendDataToServer(selectedRows, bankId, payDateInput.value);
             } else {
                 KnDialog.alert('请选择至少一行数据。', '输入提示');
             }
@@ -570,10 +594,11 @@
             return regex.test(dateString);
         }
 
-        function sendDataToServer(selectedRows, bankId) {
+        function sendDataToServer(selectedRows, bankId, payDate) {
             var dataToSend = selectedRows.map(row => ({
                 ...row,
-                bankId: bankId
+                bankId: bankId,
+                payDate: payDate
             }));
 
             fetch(executeApiUrl, {
@@ -582,14 +607,21 @@
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify(dataToSend),
+                /* 2026-12-16 执行后提示不显示的修正：不让浏览器自动跟随后台的「跳回首页」指示。
+                   原因：自动跟随时，浏览器在后台先打开一次首页，把后台暂存的成功/失败提示取走了，
+                         之后画面再打开首页时提示已经没有了（2024-08-01 c5a0405 记录的「消息显示不出来」就是这个原因）。 */
+                redirect: 'manual'
             })
                 .then(response => {
                     console.log("Response status:", response.status);
                     console.log("Response redirected:", response.redirected);
 
-                    if (response.redirected) {
-                        console.log("Redirecting to:", response.url);
-                        window.location.replace(response.url);
+                    // if (response.redirected) {
+                    //     console.log("Redirecting to:", response.url);
+                    //     window.location.replace(response.url);
+                    // 2026-12-16 执行后提示不显示的修正：收到「跳回首页」的指示后，由画面自己打开一次首页（这一次才取出提示并显示）
+                    if (response.type === 'opaqueredirect') {
+                        window.location.replace(indexPageUrl);
                     } else if (!response.ok) {
                         throw new Error('Server response was not ok.');
                     }

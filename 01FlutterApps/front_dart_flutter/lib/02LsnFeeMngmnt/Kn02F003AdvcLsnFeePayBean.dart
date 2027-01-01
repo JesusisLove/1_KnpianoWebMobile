@@ -19,6 +19,7 @@ class Kn02F003AdvcLsnFeePayBean {
   final int minutesPerLsn;
   final double lsnPay;
   late String bankId;
+  String payDate = ''; // 2026-12-23 预支付入账日期：画面上选的入账日期（yyyy-MM-dd）
   final String bankName;
   final int advcFlg;
   late bool isChecked;
@@ -102,6 +103,7 @@ class Kn02F003AdvcLsnFeePayBean {
         'minutesPerLsn': minutesPerLsn,
         'lsnPay': lsnPay,
         'bankId': bankId,
+        'payDate': payDate,
         'bankName': bankName,
         'advcFlg': advcFlg,
       };

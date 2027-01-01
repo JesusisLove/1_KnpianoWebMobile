@@ -14,6 +14,9 @@ CREATE PROCEDURE sp_execute_advc_lsn_fee_pay(
     IN p_lsn_seq_code VARCHAR(20),
     IN p_fee_seq_code VARCHAR(20),
     IN p_pay_seq_code VARCHAR(20),
+    -- 2026-12-23 预支付入账日期：由画面选择（没有填写时，后台程序传当天日期）
+    IN p_pay_date DATE,
+    -- 2026-12-28 BUG-20261228-01：执行结果改为 0=成功，0 以外=失败（原来是 1=成功，0=失败）
     OUT p_result INT
 )
 BEGIN
@@ -37,7 +40,7 @@ BEGIN
         GET DIAGNOSTICS CONDITION 1
             v_error_message = MESSAGE_TEXT;
         
-        SET p_result = 0;
+        SET p_result = 1; -- 失败
         ROLLBACK;
         
         INSERT INTO t_sp_execution_log (procedure_name, procedure_alias_name, step_name, result)
@@ -125,7 +128,9 @@ BEGIN
         p_subject_price * 4, -- 月计划课程是按月缴费，所以应缴纳4节课的价钱
         p_bank_id,
         v_lsn_month,
-        CURDATE()
+        -- CURDATE()
+        -- 2026-12-23 预支付入账日期：改用画面上选的入账日期
+        p_pay_date
     );
 
     SET v_step_result = IF(ROW_COUNT() > 0, '成功', '插入失败');
@@ -140,7 +145,9 @@ BEGIN
         v_lesson_id,
         v_lsn_fee_id,
         v_lsn_pay_id,
-        CURDATE()
+        -- CURDATE()
+        -- 2026-12-23 预支付入账日期：改用画面上选的入账日期
+        p_pay_date
     );
 
     SET v_step_result = IF(ROW_COUNT() > 0, '成功', '插入失败');
@@ -148,7 +155,7 @@ BEGIN
     VALUES (PROCEDURE_NAME, PROCEDURE_ALIAS_NAME, v_current_step, v_step_result);
 
     COMMIT;
-    SET p_result = 1;
+    SET p_result = 0; -- 成功
 
     SET v_current_step = '6 存储过程完成';
     INSERT INTO t_sp_execution_log (procedure_name, procedure_alias_name, step_name, result)

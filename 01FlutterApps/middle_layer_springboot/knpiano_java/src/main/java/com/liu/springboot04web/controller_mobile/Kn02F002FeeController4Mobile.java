@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.liu.springboot04web.bean.Kn02F002FeeBean;
@@ -83,5 +85,56 @@ public class Kn02F002FeeController4Mobile {
                                                     @PathVariable("currentMonth") String currentMonth) {
         String bankId = knLsnFee001Dao.getLastPaymentBankId(stuId, currentMonth);
         return ResponseEntity.ok(bankId != null ? bankId : "");
+    }
+
+    // 坏账处理：标记坏账
+    // 兼容两种课费类型：普通课费（t_info_lesson_fee.del_flg=0）和加课换正课课费（通过t_info_lesson_extra_to_sche关联）
+    @PutMapping("/mb_kn_lsn_fee_bad_debt/{lsnFeeId}")
+    public ResponseEntity<?> markBadDebt(@PathVariable String lsnFeeId,
+                                         @RequestParam String memo) {
+        int updated = knLsnFee001Dao.markBadDebt(lsnFeeId, memo);
+        if (updated == 0) {
+            return ResponseEntity.status(404).body("target record not found: " + lsnFeeId);
+        }
+        return ResponseEntity.ok("success");
+    }
+
+    // 坏账处理：撤销坏账
+    // 兼容两种课费类型：普通课费和加课换正课课费
+    @PutMapping("/mb_kn_lsn_fee_bad_debt_undo/{lsnFeeId}")
+    public ResponseEntity<?> undoBadDebt(@PathVariable String lsnFeeId) {
+        int updated = knLsnFee001Dao.undoBadDebt(lsnFeeId);
+        if (updated == 0) {
+            return ResponseEntity.status(404).body("target record not found: " + lsnFeeId);
+        }
+        return ResponseEntity.ok("success");
+    }
+
+    // 坏账一览取得（年度指定）
+    @GetMapping("/mb_kn_lsn_fee_bad_debt_list/{year}")
+    public ResponseEntity<List<Kn02F004FeePaid4MobileBean>> getBadDebtList(@PathVariable String year) {
+        List<Kn02F004FeePaid4MobileBean> list = knLsnFee001Dao.getBadDebtList(year);
+        return ResponseEntity.ok(list);
+    }
+
+    // 坏账详情取得（按lsn_fee_id查询对应的所有课程记录，用于详情对话框）
+    @GetMapping("/mb_kn_lsn_fee_bad_debt_detail/{lsnFeeId}")
+    public ResponseEntity<List<Kn02F004FeePaid4MobileBean>> getBadDebtDetail(@PathVariable String lsnFeeId) {
+        List<Kn02F004FeePaid4MobileBean> list = knLsnFee001Dao.getBadDebtDetailByFeeId(lsnFeeId);
+        return ResponseEntity.ok(list);
+    }
+
+    // 课程明细取得（按lsn_fee_id查询对应的所有课程签到/计划/调课时间，用于学费账单弹窗内展开显示）
+    @GetMapping("/mb_kn_lsn_fee_lesson_detail/{lsnFeeId}")
+    public ResponseEntity<List<Kn02F004FeePaid4MobileBean>> getLessonDetail(@PathVariable String lsnFeeId) {
+        List<Kn02F004FeePaid4MobileBean> list = knLsnFee001Dao.getLessonDetailByFeeId(lsnFeeId);
+        return ResponseEntity.ok(list);
+    }
+
+    // 课程明细批量取得（按lsn_fee_id列表批量查询，用于学费账单弹窗画面初期化时一次性取得该月所有课费的课程明细，不再懒加载）
+    @PostMapping("/mb_kn_lsn_fee_lesson_detail_batch")
+    public ResponseEntity<List<Kn02F004FeePaid4MobileBean>> getLessonDetailBatch(@RequestBody List<String> lsnFeeIds) {
+        List<Kn02F004FeePaid4MobileBean> list = knLsnFee001Dao.getLessonDetailByFeeIds(lsnFeeIds);
+        return ResponseEntity.ok(list);
     }
 }

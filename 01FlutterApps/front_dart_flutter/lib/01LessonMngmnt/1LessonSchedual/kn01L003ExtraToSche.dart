@@ -11,6 +11,8 @@ import '../../ApiConfig/KnApiConfig.dart';
 import '../../CommonProcess/CommonMethod.dart';
 import '../../CommonProcess/customUI/KnAppBar.dart';
 import '../../CommonProcess/customUI/KnLoadingIndicator.dart';
+import '../../CommonProcess/customUI/KnDialog.dart';
+import '../../CommonProcess/KnMsg.dart';
 import '../../Constants.dart';
 import '../../theme/theme_extensions.dart'; // [Flutter页面主题改造] 2026-01-18 添加主题扩展
 import 'Kn01L003LsnExtraBean.dart';
@@ -269,7 +271,7 @@ class _ExtraToSchePageState extends State<ExtraToSchePage> {
                           context: context,
                           initialDate: initialDate,
                           firstDate: DateTime(2020, 1, 1),
-                          lastDate: DateTime(2025, 12, 31), // 延长到2025年底
+                          lastDate: yearEnd, // 动态取当年年底
                           builder: (context, child) {
                             return Theme(
                               data: Theme.of(context).copyWith(
@@ -312,27 +314,10 @@ class _ExtraToSchePageState extends State<ExtraToSchePage> {
                         onPressed: selectedDate.isEmpty
                             ? null
                             : () async {
+                                final dismiss = KnDialog.showLoading(
+                                    context, widget.knBgColor, widget.knFontColor,
+                                    '进行中...');
                                 try {
-                                  // 显示进度对话框
-                                  showDialog(
-                                    context: context,
-                                    barrierDismissible: false,
-                                    builder: (BuildContext context) {
-                                      return WillPopScope(
-                                        onWillPop: () async => false,
-                                        child: const AlertDialog(
-                                          content: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              CircularProgressIndicator(),
-                                              SizedBox(height: 16),
-                                              Text('正在执行加课换正课处理...'),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  );
                                   final requestData =
                                       lesson.toRequestMap(selectedDate);
                                   final String apiUrl =
@@ -345,10 +330,7 @@ class _ExtraToSchePageState extends State<ExtraToSchePage> {
                                     },
                                     body: utf8.encode(json.encode(requestData)),
                                   );
-                                  // 关闭进度对话框'正在执行加课换正课处理...'
-                                  if (mounted) {
-                                    Navigator.of(context).pop();
-                                  }
+                                  dismiss();
                                   if (response.statusCode == 200) {
                                     final decodedBody =
                                         utf8.decode(response.bodyBytes);
@@ -358,33 +340,32 @@ class _ExtraToSchePageState extends State<ExtraToSchePage> {
                                     } else {
                                       throw Exception(decodedBody);
                                     }
+                                  } else if (response.statusCode == 409) {
+                                    // 坏账拦截：该加课已被标记为坏账，禁止换正课
+                                    if (mounted) {
+                                      KnDialog.showInfo(
+                                        context,
+                                        widget.knBgColor,
+                                        widget.knFontColor,
+                                        KnMsg.i.titleUnableToConvert,
+                                        '该加课已被标记为坏账，\n无法执行加课换正课操作。\n请先在「坏账一览」中撤销坏账标记后再进行此操作。',
+                                        onConfirm: () {
+                                          Navigator.of(context).pop(); // 关闭日期选择对话框
+                                        },
+                                      );
+                                    }
                                   } else {
                                     final decodedBody =
                                         utf8.decode(response.bodyBytes);
                                     throw Exception(decodedBody);
                                   }
                                 } catch (e) {
-                                  // 如果发生错误，确保关闭进度对话框'正在执行加课换正课处理...'
+                                  dismiss();
                                   if (mounted) {
-                                    Navigator.of(context).pop(); // 关闭进度对话框
+                                    KnDialog.showInfo(context, widget.knBgColor,
+                                        widget.knFontColor, KnMsg.i.titleError,
+                                        '更新失败: $e');
                                   }
-                                  showDialog(
-                                    // ignore: use_build_context_synchronously
-                                    context: context,
-                                    builder: (BuildContext context) {
-                                      return AlertDialog(
-                                        title: const Text('错误'),
-                                        content: Text('更新失败: $e'),
-                                        actions: <Widget>[
-                                          TextButton(
-                                            child: const Text('确定'),
-                                            onPressed: () =>
-                                                Navigator.of(context).pop(),
-                                          ),
-                                        ],
-                                      );
-                                    },
-                                  );
                                 }
                               },
                         child: const Text('保存'),
@@ -432,26 +413,17 @@ class _ExtraToSchePageState extends State<ExtraToSchePage> {
 
       if (response.statusCode == 200 && decodedBody['status'] == 'success') {
         _fetchLessonsData();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(decodedBody['message'] ?? '撤销成功')),
-        );
+        KnDialog.showSnackBar(context, KnMsg.i.snackUndoSuccess,
+            type: KnSnackType.info, bgColor: widget.knBgColor);
       } else {
         throw Exception(decodedBody['message'] ?? '操作失败');
       }
     } catch (e) {
-      showDialog(
-        context: context,
-        builder: (BuildContext context) => AlertDialog(
-          title: const Text('错误'),
-          content: Text('撤销失败: ${e.toString().replaceAll('Exception: ', '')}'),
-          actions: <Widget>[
-            TextButton(
-              child: const Text('确定'),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        ),
-      );
+      if (mounted) {
+        KnDialog.showInfo(context, widget.knBgColor, widget.knFontColor,
+            KnMsg.i.titleError,
+            '撤销失败: ${e.toString().replaceAll('Exception: ', '')}');
+      }
     }
   }
 
@@ -711,18 +683,21 @@ class _ExtraToSchePageState extends State<ExtraToSchePage> {
 
   Widget _buildLessonCard(Kn01L003LsnExtraBean lesson) {
     final bool isPaidExtraLesson = lesson.payFlg == 1;
+    final bool isBadDebt = lesson.badDebtFlg;
 
     return Card(
       elevation: 2,
       margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-      color: Colors.white,
+      color: isBadDebt ? Colors.red.shade50 : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: isPaidExtraLesson
-              ? Colors.grey.withOpacity(0.3)
-              : Colors.green.withOpacity(0.3),
-          width: 1,
+          color: isBadDebt
+              ? Colors.red.shade300
+              : isPaidExtraLesson
+                  ? Colors.grey.withOpacity(0.3)
+                  : Colors.green.withOpacity(0.3),
+          width: isBadDebt ? 1.5 : 1,
         ),
       ),
       child: ListTile(
@@ -731,7 +706,11 @@ class _ExtraToSchePageState extends State<ExtraToSchePage> {
           width: 45,
           height: 45,
           decoration: BoxDecoration(
-            color: isPaidExtraLesson ? Colors.grey : Colors.green,
+            color: isBadDebt
+                ? Colors.red.shade300
+                : isPaidExtraLesson
+                    ? Colors.grey
+                    : Colors.green,
             borderRadius: BorderRadius.circular(25),
           ),
           child: Center(
@@ -748,12 +727,46 @@ class _ExtraToSchePageState extends State<ExtraToSchePage> {
         title: Row(
           children: [
             Expanded(
-              child: Text(
-                '${lesson.subjectName}: ${lesson.subjectSubName}',
-                style: TextStyle(
-                  color: isPaidExtraLesson ? Colors.grey : Colors.black,
-                  fontWeight: FontWeight.bold,
-                ),
+              child: Row(
+                children: [
+                  Text(
+                    '${lesson.subjectName}: ${lesson.subjectSubName}',
+                    style: TextStyle(
+                      color: isBadDebt
+                          ? Colors.red.shade700
+                          : isPaidExtraLesson
+                              ? Colors.grey
+                              : Colors.black,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (isBadDebt) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        border: Border.all(color: Colors.red.shade300),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.money_off, size: 12, color: Colors.red.shade700),
+                          const SizedBox(width: 3),
+                          Text(
+                            '坏账课程',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.red.shade700,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             Container(
@@ -779,7 +792,13 @@ class _ExtraToSchePageState extends State<ExtraToSchePage> {
         ),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: _buildDateInfo(lesson, isPaidExtraLesson),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildDateInfo(lesson, isPaidExtraLesson),
+            ],
+          ),
         ),
         trailing: isPaidExtraLesson
             ? Container(

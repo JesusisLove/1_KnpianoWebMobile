@@ -1,6 +1,16 @@
 // [固定排课新潮界面] 2026-02-12 时间网格视图（新潮界面）
+// [手势操作改善] 2026-03-03 长按空白格新增 / 两步手势调整固定排课时间
 
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
+import '../../01LessonMngmnt/1LessonSchedual/TrendyView/cell_height_notifier.dart';
+import '../../ApiConfig/KnApiConfig.dart';
+import '../../Constants.dart';
+import '../../01LessonMngmnt/1LessonSchedual/ConflictInfo.dart';
+import '../../01LessonMngmnt/1LessonSchedual/ConflictWarningDialog.dart';
 import 'KnFixLsn001Bean.dart';
 import 'schedule_grid_cell.dart';
 import 'lesson_detail_sheet.dart';
@@ -47,16 +57,30 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
   // [Excel风格] 2026-02-14 按下时暂存待执行的动作
   // 待执行的课程详情动作
   List<KnFixLsn001Bean>? _pendingLessonListTap;
-  // 待执行的空单元格新增动作
-  String? _pendingEmptyWeekDay;
-  int? _pendingEmptyHour;
-  int? _pendingEmptyMinute;
+
+  // [手势操作改善] 2026-03-03 两步手势调整时间 - 悬浮状态
+  KnFixLsn001Bean? _floatingLesson; // 第一步选中的待调整卡片（null=未选中）
+  Timer? _floatingBlinkTimer; // 悬浮卡片闪烁计时器
+  bool _floatingVisible = true; // 闪烁切换标志（true=完全可见/false=半透明）
+  // [手势操作改善] 2026-03-03 长按中途手指滑出单元格的标志（true=已滑出，抬手不触发）
+  bool _longPressLeftCell = false;
 
   // 时间配置
   static const int startHour = 8;
-  static const int endHour = 23; // [Bug修复] 2026-02-19 延伸到22:30（endHour=23生成到22:45）
+  static const int endHour =
+      23; // [Bug修复] 2026-02-19 延伸到22:30（endHour=23生成到22:45）
   static const int intervalMinutes = 15;
-  static const double cellHeight = 24.0;
+  // [捏合缩放手势] 2026-03-16 单元格高度 Provider（固定排课新潮版独立实例）
+  final CellHeightNotifier _cellHeightNotifier = CellHeightNotifier();
+  double _cellHeight = CellHeightNotifier.defaultHeight;
+  // [捏合模式隔离] 2026-03-16 捏合开始时的基准：两指距离和单元格高度
+  double _pinchStartDistance = 0.0;
+  double _pinchStartCellHeight = CellHeightNotifier.defaultHeight;
+  // [捏合缩放手势] 2026-03-16 动态最小高度 + 双指圆圈位置追踪
+  double _minCellHeight = CellHeightNotifier.minHeight;
+  final Map<int, Offset> _pointerPositions = {};
+  // [捏合模式隔离] 2026-03-16 捏合锁定标志：第2根手指按下→true，全部手指离开→false
+  bool _isPinchMode = false;
   static const double timeColumnWidth = 50.0;
   static const double headerHeight = 32.0;
 
@@ -98,7 +122,8 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
     final grouped = <String, List<KnFixLsn001Bean>>{};
     for (final lesson in widget.lessons) {
       // [集体上课] 按时间+时长+科目分组
-      final key = '${lesson.fixedWeek}_${lesson.classTime}_${lesson.classDuration}_${lesson.subjectId}';
+      final key =
+          '${lesson.fixedWeek}_${lesson.classTime}_${lesson.classDuration}_${lesson.subjectId}';
       grouped.putIfAbsent(key, () => []).add(lesson);
     }
     return grouped;
@@ -106,33 +131,146 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
 
   @override
   Widget build(BuildContext context) {
-    // [Bug Fix] 2026-02-14 无论是否有课程，都显示时间网格，用户才能点击空白格子排课
-    final groupedLessons = _groupLessons();
-    final slots = timeSlots;
+    // [捏合缩放手势] 2026-03-16 以 ChangeNotifierProvider 包装整个视图，
+    // Builder 可从 Provider 读取动态 _cellHeight
+    return ChangeNotifierProvider.value(
+      value: _cellHeightNotifier,
+      child: Builder(
+        builder: (ctx) {
+          // [捏合缩放手势] 2026-03-16 从 Provider 读取动态单元格高度
+          _cellHeight = ctx.watch<CellHeightNotifier>().cellHeight;
 
-    return Column(
-      children: [
-        // 星期头部
-        _buildHeader(context),
-        // 网格主体
-        Expanded(
-          child: SingleChildScrollView(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 时间列
-                _buildTimeColumn(slots),
-                // 课程网格
-                Expanded(
-                  child: _buildGrid(context, slots, groupedLessons),
+          // [Bug Fix] 2026-02-14 无论是否有课程，都显示时间网格，用户才能点击空白格子排课
+          final groupedLessons = _groupLessons();
+          final slots = timeSlots;
+
+          return Column(
+            children: [
+              // 星期头部
+              _buildHeader(ctx),
+              // [手势改善] 2026-03-06 悬浮状态提示条：显示已选中的课程信息和操作提示
+              if (_floatingLesson != null) _buildFloatingHintBar(),
+              // 网格主体
+              // [捏合缩放手势] 2026-03-16 LayoutBuilder 计算动态最小高度
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (_, constraints) {
+                    // 动态最小高度：8:00-23:00共60格恰好填满可用区域
+                    const int totalSlots =
+                        (endHour - startHour) * (60 ~/ intervalMinutes);
+                    _minCellHeight = constraints.maxHeight / totalSlots;
+                    return Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: (event) {
+                        setState(() {
+                          _pointerPositions[event.pointer] =
+                              event.localPosition;
+                          // [捏合模式隔离] 第2根手指按下 → 进入捏合锁定，记录基准
+                          if (_pointerPositions.length >= 2) {
+                            _isPinchMode = true;
+                            _pinchStartDistance = _calcPinchDistance();
+                            _pinchStartCellHeight = _cellHeightNotifier.cellHeight;
+                          }
+                        });
+                      },
+                      onPointerMove: (event) {
+                        if (!_pointerPositions.containsKey(event.pointer))
+                          return;
+                        if (_isPinchMode || _pointerPositions.length >= 2) {
+                          setState(() {
+                            _pointerPositions[event.pointer] =
+                                event.localPosition;
+                            // [捏合模式隔离] Listener 直接计算缩放，完全绕开手势竞技场
+                            if (_isPinchMode &&
+                                _pointerPositions.length >= 2 &&
+                                _pinchStartDistance > 0) {
+                              final newH = (_pinchStartCellHeight *
+                                      _calcPinchDistance() /
+                                      _pinchStartDistance)
+                                  .clamp(_minCellHeight,
+                                      CellHeightNotifier.maxHeight);
+                              _cellHeightNotifier.update(newH);
+                            }
+                          });
+                        } else {
+                          _pointerPositions[event.pointer] =
+                              event.localPosition;
+                        }
+                      },
+                      onPointerUp: (event) {
+                        setState(() {
+                          _pointerPositions.remove(event.pointer);
+                          // [捏合模式隔离] 全部手指离开 → 解除捏合锁定
+                          if (_pointerPositions.isEmpty) {
+                            _isPinchMode = false;
+                          }
+                        });
+                      },
+                      onPointerCancel: (event) {
+                        setState(() {
+                          _pointerPositions.remove(event.pointer);
+                          if (_pointerPositions.isEmpty) {
+                            _isPinchMode = false;
+                          }
+                        });
+                      },
+                      child: Stack(
+                          children: [
+                            SingleChildScrollView(
+                              // [捏合模式隔离] 2026-03-16 捏合锁定时禁止滚动
+                              physics: _isPinchMode ? const NeverScrollableScrollPhysics() : null,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  // 时间列
+                                  _buildTimeColumn(slots),
+                                  // 课程网格
+                                  Expanded(
+                                    child:
+                                        _buildGrid(ctx, slots, groupedLessons),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            // [捏合缩放手势] 2026-03-16 双指触碰时显示两个对称圆圈
+                            if (_pointerPositions.length >= 2)
+                              IgnorePointer(
+                                child: ClipRect(
+                                  child: Stack(
+                                    children: _pointerPositions.values
+                                        .map((pos) => Positioned(
+                                              left: pos.dx - 50,
+                                              top: pos.dy - 50,
+                                              child: Container(
+                                                width: 100,
+                                                height: 100,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: Colors.blue
+                                                      .withOpacity(0.25),
+                                                  border: Border.all(
+                                                    color: Colors.blue.shade400,
+                                                    width: 2,
+                                                  ),
+                                                ),
+                                              ),
+                                            ))
+                                        .toList(),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                    );
+                  },
                 ),
-              ],
-            ),
-          ),
-        ),
-        // 图例
-        _buildLegend(context),
-      ],
+              ),
+              // 图例
+              _buildLegend(ctx),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -144,7 +282,7 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
       child: Row(
         children: [
           // 左上角空白
-          SizedBox(width: timeColumnWidth),
+          const SizedBox(width: timeColumnWidth),
           // 星期标题
           ...List.generate(7, (index) {
             return Expanded(
@@ -160,8 +298,9 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
-                    color:
-                        _isToday(weekDays[index]) ? widget.themeColor : Colors.black87,
+                    color: _isToday(weekDays[index])
+                        ? widget.themeColor
+                        : Colors.black87,
                   ),
                 ),
               ),
@@ -198,7 +337,8 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
           if (minute == 0) {
             displayText = slot; // 整点：显示 "08:00"
           } else {
-            displayText = minute.toString().padLeft(2, '0'); // 非整点：只显示 "15"、"30"、"45"
+            displayText =
+                minute.toString().padLeft(2, '0'); // 非整点：只显示 "15"、"30"、"45"
           }
 
           // [时间轴高亮] 按下时高亮为红色加粗，否则保持原样式
@@ -210,12 +350,15 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
                 )
               : TextStyle(
                   fontSize: isImportantTime ? 12 : 10,
-                  fontWeight: isImportantTime ? FontWeight.bold : FontWeight.normal,
-                  color: isImportantTime ? Colors.grey.shade800 : Colors.grey.shade600,
+                  fontWeight:
+                      isImportantTime ? FontWeight.bold : FontWeight.normal,
+                  color: isImportantTime
+                      ? Colors.grey.shade800
+                      : Colors.grey.shade600,
                 );
 
           return Container(
-            height: cellHeight,
+            height: _cellHeight,
             // [视觉优化] 2026-02-12 时间刻度向上偏移，让网格线对准文字中间
             alignment: Alignment.topRight,
             padding: const EdgeInsets.only(right: 4),
@@ -243,7 +386,7 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final columnWidth = constraints.maxWidth / 7;
-        final gridHeight = slots.length * cellHeight;
+        final gridHeight = slots.length * _cellHeight;
 
         return SizedBox(
           height: gridHeight,
@@ -287,21 +430,21 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
         double lineWidth;
         Color lineColor;
         if (isHighlighted) {
-          lineWidth = 2.5;  // 按下时高亮加粗
+          lineWidth = 2.5; // 按下时高亮加粗
           lineColor = Colors.red;
         } else if (isImportantHourLine) {
-          lineWidth = 2.0;  // 12:00和18:00加粗2倍
+          lineWidth = 2.0; // 12:00和18:00加粗2倍
           lineColor = Colors.grey.shade500;
         } else if (isHourLine) {
-          lineWidth = 1.0;  // 普通整点
+          lineWidth = 1.0; // 普通整点
           lineColor = Colors.grey.shade400;
         } else {
-          lineWidth = 0.5;  // 非整点
+          lineWidth = 0.5; // 非整点
           lineColor = Colors.grey.shade200;
         }
 
         return Container(
-          height: cellHeight,
+          height: _cellHeight,
           decoration: BoxDecoration(
             border: Border(
               top: index == 0
@@ -327,19 +470,47 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
     );
   }
 
+  /// [手势改善] 2026-03-06 构建悬浮状态提示条
+  Widget _buildFloatingHintBar() {
+    final lesson = _floatingLesson!;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      color: Colors.blue.shade50,
+      child: Row(
+        children: [
+          Icon(Icons.open_with_rounded, size: 16, color: Colors.blue.shade600),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '已选中 ${lesson.studentName} (${lesson.subjectName})　长按目标时间槽落地',
+              style: TextStyle(fontSize: 12, color: Colors.blue.shade800),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Text(
+            '短按空白处取消',
+            style: TextStyle(fontSize: 11, color: Colors.blue.shade400),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// [视觉优化] 2026-02-12 构建选中单元格的绿色边框（Excel风格）
   /// [时间显示] 2026-02-15 在选中单元格内显示对应时间（如 "13:30"）
   Widget _buildSelectionBorder(double columnWidth) {
     final slots = timeSlots;
-    final timeText = (_selectedSlotIndex! >= 0 && _selectedSlotIndex! < slots.length)
-        ? slots[_selectedSlotIndex!]
-        : '';
+    final timeText =
+        (_selectedSlotIndex! >= 0 && _selectedSlotIndex! < slots.length)
+            ? slots[_selectedSlotIndex!]
+            : '';
 
     return Positioned(
       left: _selectedDayIndex! * columnWidth,
-      top: _selectedSlotIndex! * cellHeight,
+      top: _selectedSlotIndex! * _cellHeight,
       width: columnWidth,
-      height: cellHeight,
+      height: _cellHeight,
       child: IgnorePointer(
         child: Stack(
           children: [
@@ -356,7 +527,8 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
             if (timeText.isNotEmpty)
               Center(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                   decoration: BoxDecoration(
                     color: Colors.white.withOpacity(0.9),
                     borderRadius: BorderRadius.circular(4),
@@ -398,6 +570,7 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
 
   /// 构建课程色块
   /// [集体排课] 2026-02-14 支持多学生并排显示
+  /// [手势操作改善] 2026-03-03 长按进入悬浮状态
   List<Widget> _buildLessonBlocks(
     BuildContext context,
     Map<String, List<KnFixLsn001Bean>> groupedLessons,
@@ -416,30 +589,61 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
       // 防止越界
       if (slotIndex < 0) return;
 
-      final top = slotIndex * cellHeight;
-      final height = cellSpan * cellHeight - 1;
+      final top = slotIndex * _cellHeight;
+      final height = cellSpan * _cellHeight - 1;
       final studentCount = lessonList.length;
       final totalWidth = columnWidth - 2;
-      final cardWidth = totalWidth / studentCount;  // [集体排课] 平分宽度
+      final cardWidth = totalWidth / studentCount; // [集体排课] 平分宽度
 
       // [集体排课] 2026-02-14 遍历所有学生，并排显示
       for (int i = 0; i < lessonList.length; i++) {
         final lesson = lessonList[i];
         final left = dayIndex * columnWidth + 1 + i * cardWidth;
 
+        // [手势操作改善] 2026-03-03 判断是否是悬浮中的卡片
+        final isFloating = _floatingLesson != null &&
+            _floatingLesson!.studentId == lesson.studentId &&
+            _floatingLesson!.subjectId == lesson.subjectId &&
+            _floatingLesson!.fixedWeek == lesson.fixedWeek;
+
+        // [手势改善] 2026-03-05 悬浮状态时卡片高度缩小为1格，露出被遮挡的网格
+        final effectiveHeight = isFloating ? _cellHeight - 1 : height;
+
+        Widget cardWidget = SingleLessonCell(
+          lesson: lesson,
+          isCompact: studentCount > 1,
+        );
+
+        // [手势操作改善] 2026-03-03 悬浮状态：半透明 + 蓝色闪烁边框
+        if (isFloating) {
+          cardWidget = Opacity(
+            opacity: _floatingVisible ? 1.0 : 0.35,
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.blue, width: 2.0),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: cardWidget,
+            ),
+          );
+        }
+
         blocks.add(
           Positioned(
             left: left,
             top: top,
             width: cardWidth,
-            height: height,
-            // [Excel风格] 2026-02-14 按下显示光标，松开打开详情
+            height: effectiveHeight,
             child: GestureDetector(
+              // [Excel风格] 2026-02-14 按下显示光标，松开打开详情
+              // [手势操作改善] 悬浮中短按卡片不做任何操作（防止误触）
               onTapDown: (_) {
+                if (_floatingLesson != null) return;
                 _selectCell(dayIndex, slotIndex);
                 _pendingLessonListTap = lessonList;
               },
               onTapUp: (_) {
+                if (_floatingLesson != null) return;
                 _releasePress();
                 if (_pendingLessonListTap != null) {
                   _showLessonDetail(context, _pendingLessonListTap!);
@@ -447,13 +651,20 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
                 }
               },
               onTapCancel: () {
+                if (_floatingLesson != null) return;
                 _releasePress();
                 _pendingLessonListTap = null;
               },
-              child: SingleLessonCell(
-                lesson: lesson,
-                isCompact: studentCount > 1,  // [集体排课] 多人时启用紧凑模式
-              ),
+              // [手势操作改善] 2026-03-03 长按进入悬浮状态（第一步）
+              onLongPressStart: (_) {
+                _pendingLessonListTap = null;
+                if (_floatingLesson == null) {
+                  _releasePress();
+                  _startFloating(lesson);
+                }
+                // 长按悬浮中的卡片：不做任何操作
+              },
+              child: cardWidget,
             ),
           ),
         );
@@ -464,6 +675,7 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
   }
 
   /// [修复] 2026-02-12 构建空闲格子的点击区域（返回List以便展开到父Stack）
+  /// [手势操作改善] 2026-03-03 短按→无动作（或取消悬浮）；长按+抬手→新增/落地
   List<Widget> _buildEmptyCellTapAreas(
     BuildContext context,
     List<String> slots,
@@ -479,7 +691,14 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
       final cellSpan = lesson.cellSpan;
 
       if (dayIndex >= 0 && slotIndex >= 0) {
-        for (int i = 0; i < cellSpan; i++) {
+        // [手势改善] 2026-03-05 悬浮状态时，悬浮课程只占用第0格，其余格子变为可点击的空白格
+        final isFloatingGroup = _floatingLesson != null &&
+            lessonList.any((l) =>
+                l.studentId == _floatingLesson!.studentId &&
+                l.subjectId == _floatingLesson!.subjectId &&
+                l.fixedWeek == _floatingLesson!.fixedWeek);
+        final effectiveSpan = isFloatingGroup ? 1 : cellSpan;
+        for (int i = 0; i < effectiveSpan; i++) {
           occupiedCells.add('${dayIndex}_${slotIndex + i}');
         }
       }
@@ -501,8 +720,6 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
         // 捕获当前循环变量的值
         final currentDayIndex = dayIndex;
         final currentSlotIndex = slotIndex;
-
-        // [Excel风格] 2026-02-14 按下显示光标，松开打开新规画面
         final tapWeekDay = weekDays[currentDayIndex];
         final tapHour = hour;
         final tapMinute = minute;
@@ -510,38 +727,58 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
         tapAreas.add(
           Positioned(
             left: dayIndex * columnWidth,
-            top: slotIndex * cellHeight,
+            top: slotIndex * _cellHeight,
             width: columnWidth,
-            height: cellHeight,
+            height: _cellHeight,
             child: GestureDetector(
+              // 按下：仅显示视觉反馈（绿色边框 + 红色时间轴）
               onTapDown: (_) {
                 _selectCell(currentDayIndex, currentSlotIndex);
-                _pendingEmptyWeekDay = tapWeekDay;
-                _pendingEmptyHour = tapHour;
-                _pendingEmptyMinute = tapMinute;
               },
+              // 短按松开：悬浮中→取消悬浮；非悬浮→无动作
               onTapUp: (_) {
                 _releasePress();
-                if (_pendingEmptyWeekDay != null) {
-                  _navigateToAddForm(
-                    context,
-                    _pendingEmptyWeekDay!,
-                    _pendingEmptyHour!,
-                    _pendingEmptyMinute!,
-                  );
-                  _pendingEmptyWeekDay = null;
-                  _pendingEmptyHour = null;
-                  _pendingEmptyMinute = null;
+                if (_floatingLesson != null) {
+                  _cancelFloating();
                 }
               },
               onTapCancel: () {
                 _releasePress();
-                _pendingEmptyWeekDay = null;
-                _pendingEmptyHour = null;
-                _pendingEmptyMinute = null;
+              },
+              // 长按开始：重置滑出标志 + 显示视觉反馈
+              onLongPressStart: (_) {
+                _longPressLeftCell = false;
+                _selectCell(currentDayIndex, currentSlotIndex);
+              },
+              // [手势操作改善] 2026-03-03 手指在长按中移动：检测是否滑出单元格边界
+              // 设计书要求：移出单元格 → 不触发，悬浮状态保持
+              onLongPressMoveUpdate: (details) {
+                if (!_longPressLeftCell) {
+                  final p = details.localPosition;
+                  if (p.dx < 0 ||
+                      p.dx > columnWidth ||
+                      p.dy < 0 ||
+                      p.dy > _cellHeight) {
+                    _longPressLeftCell = true;
+                    _releasePress(); // 取消视觉反馈（绿框/红轴）
+                  }
+                }
+              },
+              // 长按抬手：已滑出→不触发；悬浮中→落地执行；非悬浮→跳转新增页面
+              onLongPressEnd: (_) {
+                _releasePress();
+                if (_longPressLeftCell) {
+                  _longPressLeftCell = false;
+                  return; // 手指已滑出单元格，取消操作
+                }
+                if (_floatingLesson != null) {
+                  _placeLesson(context, currentDayIndex, currentSlotIndex);
+                } else {
+                  _navigateToAddForm(context, tapWeekDay, tapHour, tapMinute);
+                }
               },
               behavior: HitTestBehavior.opaque,
-              child: Container(), // 透明点击区域
+              child: const SizedBox.expand(), // 透明点击区域
             ),
           ),
         );
@@ -596,7 +833,8 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
 
   /// 构建图例
   Widget _buildLegend(BuildContext context) {
-    final subjectNames = widget.lessons.map((l) => l.subjectName).toSet().toList();
+    final subjectNames =
+        widget.lessons.map((l) => l.subjectName).toSet().toList();
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -640,11 +878,180 @@ class _ScheduleGridViewState extends State<ScheduleGridView> {
     );
   }
 
+  /// [捏合模式隔离] 2026-03-16 计算两指间的欧氏距离
+  double _calcPinchDistance() {
+    final positions = _pointerPositions.values.toList();
+    if (positions.length < 2) return 0.0;
+    return (positions[0] - positions[1]).distance;
+  }
+
   /// 判断是否是今天
   bool _isToday(String weekDay) {
     final now = DateTime.now();
     final todayIndex = now.weekday - 1; // 0=Mon, 6=Sun
     final dayIndex = weekDays.indexOf(weekDay);
     return dayIndex == todayIndex;
+  }
+
+  @override
+  void dispose() {
+    _floatingBlinkTimer?.cancel(); // [手势操作改善] 2026-03-03
+    _cellHeightNotifier.dispose(); // [捏合缩放手势] 2026-03-16
+    super.dispose();
+  }
+
+  // ─────────────────────────────────────────────
+  // [手势操作改善] 2026-03-03 悬浮与落地方法
+  // ─────────────────────────────────────────────
+
+  /// 第一步：进入悬浮状态（卡片半透明 + 蓝色闪烁边框）
+  void _startFloating(KnFixLsn001Bean lesson) {
+    _floatingBlinkTimer?.cancel();
+    setState(() {
+      _floatingLesson = lesson;
+      _floatingVisible = true;
+    });
+    // 持续闪烁，直到取消或落地
+    _floatingBlinkTimer =
+        Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (mounted) {
+        setState(() {
+          _floatingVisible = !_floatingVisible;
+        });
+      }
+    });
+  }
+
+  /// 取消悬浮状态（短按空白格触发）
+  void _cancelFloating() {
+    _floatingBlinkTimer?.cancel();
+    setState(() {
+      _floatingLesson = null;
+      _floatingVisible = true;
+    });
+    _releasePress();
+  }
+
+  /// 第二步：落地到目标格（长按后抬手时触发）
+  void _placeLesson(BuildContext ctx, int targetDayIdx, int targetSlotIdx) {
+    final lesson = _floatingLesson;
+    _cancelFloating();
+
+    if (lesson == null) return;
+
+    final slots = timeSlots;
+    if (targetSlotIdx < 0 || targetSlotIdx >= slots.length) return;
+
+    final targetWeekDay = weekDays[targetDayIdx];
+    final timeParts = slots[targetSlotIdx].split(':');
+    final targetHour = int.parse(timeParts[0]);
+    final targetMinute = int.parse(timeParts[1]);
+
+    // 目标与当前位置完全相同则不处理
+    if (targetWeekDay == lesson.fixedWeek &&
+        targetHour == lesson.fixedHour &&
+        targetMinute == lesson.fixedMinute) {
+      return;
+    }
+
+    _saveTimeChange(ctx, lesson, targetWeekDay, targetHour, targetMinute);
+  }
+
+  /// 调用编辑API更新固定排课时间（含排他冲突检测）
+  Future<void> _saveTimeChange(
+    BuildContext ctx,
+    KnFixLsn001Bean lesson,
+    String newWeekDay,
+    int newHour,
+    int newMinute, {
+    bool forceOverlap = false,
+  }) async {
+    try {
+      final url = '${KnConfig.apiBaseUrl}${Constants.fixedLsnInfoEdit}';
+      final response = await http.post(
+        Uri.parse(url),
+        headers: {'Content-Type': 'application/json; charset=UTF-8'},
+        body: json.encode({
+          'stuId': lesson.studentId,
+          'subjectId': lesson.subjectId,
+          'originalFixedWeek': lesson.fixedWeek,
+          'fixedWeek': newWeekDay,
+          'fixedHour': newHour.toString().padLeft(2, '0'),
+          'fixedMinute': newMinute.toString().padLeft(2, '0'),
+          'classDuration': lesson.classDuration,
+          'forceOverlap': forceOverlap,
+        }),
+      );
+
+      final decodedBody = utf8.decode(response.bodyBytes);
+
+      if (response.statusCode == 200 || response.statusCode == 409) {
+        dynamic responseData;
+        try {
+          responseData = json.decode(decodedBody);
+        } catch (_) {
+          if (response.statusCode == 200) {
+            widget.onDataChanged();
+            return;
+          }
+        }
+
+        if (responseData is Map<String, dynamic>) {
+          final result = ConflictCheckResult.fromJson(responseData);
+
+          if (result.success) {
+            widget.onDataChanged();
+          } else if (result.hasConflict) {
+            final startTime =
+                '${newHour.toString().padLeft(2, '0')}:${newMinute.toString().padLeft(2, '0')}';
+            final endTime = _calculateEndTime(startTime, lesson.classDuration);
+            final newSchedule = NewScheduleInfo(
+              startTime: startTime,
+              endTime: endTime,
+              stuName: lesson.studentName,
+            );
+
+            if (result.isSameStudentConflict) {
+              if (ctx.mounted) {
+                await ConflictWarningDialog.showSameStudentConflict(
+                  ctx,
+                  result.conflicts,
+                  newSchedule: newSchedule,
+                );
+              }
+            } else {
+              if (ctx.mounted) {
+                final confirmed = await ConflictWarningDialog.show(
+                  ctx,
+                  result.conflicts,
+                  newSchedule: newSchedule,
+                );
+                if (confirmed && ctx.mounted) {
+                  await _saveTimeChange(
+                    ctx,
+                    lesson,
+                    newWeekDay,
+                    newHour,
+                    newMinute,
+                    forceOverlap: true,
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// 计算结束时间（开始时间 + 课程时长）
+  String _calculateEndTime(String startTime, int durationMinutes) {
+    final parts = startTime.split(':');
+    final startHour = int.parse(parts[0]);
+    final startMinute = int.parse(parts[1]);
+    final totalMinutes = startHour * 60 + startMinute + durationMinutes;
+    final endHour = (totalMinutes ~/ 60) % 24;
+    final endMinute = totalMinutes % 60;
+    return '${endHour.toString().padLeft(2, '0')}:${endMinute.toString().padLeft(2, '0')}';
   }
 }

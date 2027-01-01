@@ -9,6 +9,7 @@ import com.liu.springboot04web.bean.Kn02F003AdvcLsnFeePayBean;
 import com.liu.springboot04web.constant.KNConstant;
 import com.liu.springboot04web.mapper.Kn02F003AdvcLsnFeePayMapper;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -24,6 +25,16 @@ public class Kn02F003AdvcLsnFeePayDao {
     //取得当前在课学生名单列表
     public List<Kn02F003AdvcLsnFeePayBean> getAdvcFeePayStuInfo() {
         return kn02F003LsnFeeAdvcPayMapper.getAdvcFeePayStuInfo();
+    }
+
+    // 取得指定学生的付费方式标志（Entry1智能菜单用）
+    public Kn02F003AdvcLsnFeePayBean getPayStyleFlagsByStuId(String stuId) {
+        return kn02F003LsnFeeAdvcPayMapper.getPayStyleFlagsByStuId(stuId);
+    }
+
+    // 取得统一预支付学生一览（含付费方式标志，Entry2用）
+    public List<Kn02F003AdvcLsnFeePayBean> getAllAdvPayStudentsWithPayStyleFlags() {
+        return kn02F003LsnFeeAdvcPayMapper.getAllAdvPayStudentsWithPayStyleFlags();
     } 
 
     public List<Kn02F003AdvcLsnFeePayBean> getAdvcFeePayLsnInfo (String stuId, String yearMonth) {
@@ -48,6 +59,7 @@ public class Kn02F003AdvcLsnFeePayDao {
         kn02F003LsnFeeAdvcPayMapper.updateInfo(bean);
     }
 
+    // 返回执行结果 (0=成功, 0以外=失败)，调用的地方必须检查
     public Integer executeAdvcLsnFeePay(Kn02F003AdvcLsnFeePayBean bean) {
         SqlSession session = sqlSessionFactory.openSession();
         try {
@@ -68,6 +80,8 @@ public class Kn02F003AdvcLsnFeePayDao {
                 KNConstant.CONSTANT_KN_LSN_SEQ,
                 KNConstant.CONSTANT_KN_LSN_FEE_SEQ,
                 KNConstant.CONSTANT_KN_LSN_PAY_SEQ,
+                // 2026-12-23 预支付入账日期：没有填写时用当天日期
+                bean.getPayDate() != null ? bean.getPayDate() : LocalDate.now(),
                 paramMap
             );
             

@@ -31,6 +31,26 @@ class Kn02F002FeeBean {
   // 新增：识别该精算课费是不是预支付的课费（只有advcFlg=0 是预支付课费）
   final int advcFlg;
   final String bankName;
+  // 坏账标记：0=正常，1=坏账
+  final int badDebtFlg;
+  // 坏账处理理由
+  final String? memo;
+  // 子科目名称（坏账一览详情对话框用）
+  final String? subjectSubName;
+  // 坏账一览用：是否为加课换正课产生的坏账（0=普通课费，1=加课换正课）
+  final int extra2ScheFlg;
+  // 坏账一览用：换正课日期（加课换正课时有值，普通课费为空）
+  final String? newScanqrDate;
+  // 坏账详情用：上课时长（分钟数，来自 t_info_lesson.class_duration）
+  final int? classDuration;
+  // 课程明细用：签到日期（来自 t_info_lesson.scanqr_date）
+  final String? scanqrDate;
+  // 课程明细用：计划上课时间（来自 t_info_lesson.schedual_date）
+  final String? schedualDate;
+  // 课程明细用：调课后时间（来自 t_info_lesson.lsn_adjusted_date，未调课为null）
+  final String? lsnAdjustedDate;
+  // 课程费用详细画面用：该课费对应的所有课程上课日期（"日/月-星期"格式逗号拼接，如"9/8-Sun,16/8-Sun"）
+  final String? lessonDates;
 
   Kn02F002FeeBean({
     required this.lsnPayId,
@@ -58,6 +78,16 @@ class Kn02F002FeeBean {
     required this.subjectPrice,
     required this.advcFlg,
     required this.bankName,
+    required this.badDebtFlg,
+    this.memo,
+    this.subjectSubName,
+    required this.extra2ScheFlg,
+    this.newScanqrDate,
+    this.classDuration,
+    this.scanqrDate,
+    this.schedualDate,
+    this.lsnAdjustedDate,
+    this.lessonDates,
   });
 
   factory Kn02F002FeeBean.fromJson(Map<String, dynamic> json) {
@@ -113,6 +143,16 @@ class Kn02F002FeeBean {
       subjectPrice: json['subjectPrice']?.toDouble() ?? 0.0,
       advcFlg: json['advcFlg'] == 0 ? 0 : 1, // 只有advcFlg=0 才是预支付费用
       bankName: json['bankName'] ?? '',
+      badDebtFlg: json['badDebtFlg'] ?? 0,
+      memo: json['memo'] as String?,
+      subjectSubName: json['subjectSubName'] as String?,
+      extra2ScheFlg: json['extra2ScheFlg'] ?? 0,
+      newScanqrDate: json['newScanqrDate'] as String?,
+      classDuration: json['classDuration'] as int?,
+      scanqrDate: json['scanqrDate'] as String?,
+      schedualDate: json['schedualDate'] as String?,
+      lsnAdjustedDate: json['lsnAdjustedDate'] as String?,
+      lessonDates: json['lessonDates'] as String?,
     );
   }
 }

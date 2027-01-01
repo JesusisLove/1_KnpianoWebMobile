@@ -58,4 +58,11 @@ public interface Kn03D004StuDocMapper  {
                                           @Param("subjectId") String subjectId,
                                           @Param("subjectSubId") String subjectSubId);
 
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加开始 */
+    // 从学生档案表里，按排课日期取得这节课所在的档案钢琴级别价格区间的档案（子科目和价格）
+    public Kn03D004StuDocBean getLsnPriceBySchedualDate(@Param("stuId") String stuId,
+                                                        @Param("subjectId") String subjectId,
+                                                        @Param("schedualDate") Date schedualDate);
+    /* 2026-11-16 BUG-20261116 签到时按排课日期所在的档案钢琴级别价格区间取单价，并纠正子科目 追加结束 */
+
 }

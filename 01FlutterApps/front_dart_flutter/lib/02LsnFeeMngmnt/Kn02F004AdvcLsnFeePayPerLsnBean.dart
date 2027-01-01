@@ -22,12 +22,19 @@ class Kn02F004AdvcLsnFeePayPerLsnBean {
   final String bankName;
   final int advcFlg;
   late bool isChecked;
-  late int lessonCount; // 按课时预支付的课时数
+  // 2026-12-22 按课时预支付改善（勾选式）：课时以半节为单位，由 int 改为 double
+  late double lessonCount; // 按课时预支付的课时数
   // Preview SP返回的处理模式（A=新建, B=复用lesson, C=复用lesson+fee）
   final String? processingMode;
   final String? existingLessonId;
   final String? existingFeeId;
   final int? sequenceNo;
+  // 2026-12-17 按课时预支付改善（勾选式）：Preview SP 返回的节数（实际时长÷标准分钟，最大为1）、实际金额（单价×节数）、课程备注
+  final double lsnCount;
+  final double actualFee;
+  final String? memo;
+  // 2026-12-20 按课时预支付改善（勾选式）：Preview SP 返回的调课日期（没调过课、新课时为空字符串），只用于画面显示
+  final String lsnAdjustedDate;
 
   Kn02F004AdvcLsnFeePayPerLsnBean(
       {required this.lessonId,
@@ -55,7 +62,15 @@ class Kn02F004AdvcLsnFeePayPerLsnBean {
       this.processingMode,
       this.existingLessonId,
       this.existingFeeId,
-      this.sequenceNo});
+      this.sequenceNo,
+      this.lsnCount = 0,
+      this.actualFee = 0,
+      this.memo,
+      this.lsnAdjustedDate = ''});
+
+  // 2026-12-20 按课时预支付改善（勾选式）：画面显示用的日期，有调课日期时用调课日期，没有时用计划排课日期
+  String get showDate =>
+      lsnAdjustedDate.isNotEmpty ? lsnAdjustedDate : schedualDate;
 
   factory Kn02F004AdvcLsnFeePayPerLsnBean.fromJson(Map<String, dynamic> json) {
     String formattedSchedualDate = '';
@@ -67,6 +82,17 @@ class Kn02F004AdvcLsnFeePayPerLsnBean {
       }
     } catch (e) {
       print('Error parsing or formatting schedualDate: $e');
+    }
+
+    // 2026-12-20 按课时预支付改善（勾选式）：调课日期
+    String formattedLsnAdjustedDate = '';
+    try {
+      if (json['lsnAdjustedDate'] != null && json['lsnAdjustedDate'] != '') {
+        formattedLsnAdjustedDate = DateFormat('yyyy-MM-dd HH:mm')
+            .format(DateTime.parse(json['lsnAdjustedDate']));
+      }
+    } catch (e) {
+      print('Error parsing or formatting lsnAdjustedDate: $e');
     }
 
     return Kn02F004AdvcLsnFeePayPerLsnBean(
@@ -91,11 +117,16 @@ class Kn02F004AdvcLsnFeePayPerLsnBean {
       bankName: json['bankName'] ?? '',
       advcFlg: json['advcFlg'] ?? 0,
       isChecked: false,
-      lessonCount: json['lessonCount'] ?? 4, // 默认4节课
+      lessonCount: json['lessonCount']?.toDouble() ?? 4.0, // 默认4节课
       processingMode: json['processingMode'] as String?,
       existingLessonId: json['existingLessonId'] as String?,
       existingFeeId: json['existingFeeId'] as String?,
       sequenceNo: json['sequenceNo'] as int?,
+      // 2026-12-17 按课时预支付改善（勾选式）
+      lsnCount: json['lsnCount']?.toDouble() ?? 0.0,
+      actualFee: json['actualFee']?.toDouble() ?? 0.0,
+      memo: json['memo'] as String?,
+      lsnAdjustedDate: formattedLsnAdjustedDate,
     );
   }
 
@@ -124,5 +155,8 @@ class Kn02F004AdvcLsnFeePayPerLsnBean {
         'existingLessonId': existingLessonId,
         'existingFeeId': existingFeeId,
         'sequenceNo': sequenceNo,
+        'lsnCount': lsnCount,
+        'actualFee': actualFee,
+        'memo': memo,
       };
 }

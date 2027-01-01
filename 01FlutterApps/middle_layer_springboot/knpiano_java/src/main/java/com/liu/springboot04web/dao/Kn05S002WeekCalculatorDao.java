@@ -10,7 +10,6 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.WeekFields;
 import java.util.List;
-import java.util.Locale;
 
 import com.liu.springboot04web.bean.Kn05S002FixedLsnStatusBean;
 import com.liu.springboot04web.bean.KnPianoBean;
@@ -26,7 +25,8 @@ public class Kn05S002WeekCalculatorDao implements InterfaceKnPianoDao {
     @Transactional
     public void insertWeeksForYear(int year) {
         LocalDate date = LocalDate.of(year, 1, 1);
-        WeekFields weekFields = WeekFields.of(Locale.getDefault());
+        // 自动排课用 MySQL 的 WEEKOFYEAR 查周次，它是 ISO 编号，所以这里也必须用 ISO 编号，否则查不到周次
+        WeekFields weekFields = WeekFields.ISO;
 
         while (date.getYear() == year) {
             int weekNumber = date.get(weekFields.weekOfWeekBasedYear());

@@ -6,7 +6,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import com.liu.springboot04web.bean.Kn03D004StuDocBean;
-import com.liu.springboot04web.bean.Kn03D002SubEdaBanBean;
 import com.liu.springboot04web.dao.Kn03D004StuDocDao;
 import com.liu.springboot04web.dao.Kn03D002SubEdaBanDao;
 import com.liu.springboot04web.othercommon.CommonProcess;
@@ -110,8 +109,6 @@ public class Kn03D004StuDocController {
         model.addAttribute("stuMap", getStuCodeValueMap());
         // 从科目基本信息表里，把科目名取出来，初期化新规/变更画面的科目下拉列表框
         model.addAttribute("subjects", getSubCodeValueMap());
-        // 从科目基本信息表里，把科目名取出来，初期化新规/变更画面的子科目下拉列表框
-        model.addAttribute("subjectSubs", getEdaBanCodeValueMap());
         final List<String> durations = combListInfo.getMinutesPerLsn();
         model.addAttribute("duration", durations);
         model.addAttribute("selectedStuDoc", null);
@@ -131,8 +128,6 @@ public class Kn03D004StuDocController {
         model.addAttribute("stuMap", getStuCodeValueMap());
         // 从科目基本信息表里，把科目名取出来，初期化新规/变更画面的科目下拉列表框
         model.addAttribute("subjects", getSubCodeValueMap());
-        // 从科目基本信息表里，把科目名取出来，初期化新规/变更画面的子科目下拉列表框
-        model.addAttribute("subjectSubs", getEdaBanCodeValueMap());
         final List<String> durations = combListInfo.getMinutesPerLsn();
         model.addAttribute("duration", durations);
 
@@ -236,21 +231,14 @@ public class Kn03D004StuDocController {
         return collection;
     }
 
-    // 子科目下拉列表框初期化
-    private List<Kn03D002SubEdaBanBean> getEdaBanCodeValueMap() {
-        List<Kn03D002SubEdaBanBean> collection = kn05S003SubjectEdabnDao.getInfoList();
-        return collection;
-    }
-
     private boolean validateHasError(Model model, Kn03D004StuDocBean knStudoc001Bean, boolean addNewMode) {
         boolean hasError = false;
         List<String> msgList = new ArrayList<String>();
-        hasError = inputDataHasError(knStudoc001Bean, msgList);
+        hasError = inputDataHasError(knStudoc001Bean, addNewMode, msgList);
         if (hasError == true) {
             // 新规画面下拉列表框项目内容初始化
             model.addAttribute("stuMap", getStuCodeValueMap());
             model.addAttribute("subjects", getSubCodeValueMap());
-            model.addAttribute("subjectSubs", getEdaBanCodeValueMap());
             final List<String> durations = combListInfo.getMinutesPerLsn();
             model.addAttribute("duration", durations);
 
@@ -264,7 +252,7 @@ public class Kn03D004StuDocController {
         return hasError;
     }
 
-    private boolean inputDataHasError(Kn03D004StuDocBean knStudoc001Bean, List<String> msgList) {
+    private boolean inputDataHasError(Kn03D004StuDocBean knStudoc001Bean, boolean addNewMode, List<String> msgList) {
         if (knStudoc001Bean.getStuId() == null || knStudoc001Bean.getStuId().isEmpty()) {
             msgList.add("请选择学生姓名");
         }
@@ -279,10 +267,21 @@ public class Kn03D004StuDocController {
 
         if (knStudoc001Bean.getAdjustedDate() == null) {
             msgList.add("请选择价格调整日期");
+        } else if (addNewMode) {
+            // 新增档案时，变动日期的年度必须有标准价格表
+            String noPriceMessage = kn05S003SubjectEdabnDao.getNoPriceMessage(knStudoc001Bean.getAdjustedDate());
+            if (noPriceMessage != null) {
+                msgList.add(noPriceMessage);
+            }
         }
 
-        if (knStudoc001Bean.getPayStyle() == 1 && knStudoc001Bean.getYearLsnCnt() == null) {
-            msgList.add("请输入年度计划总课时");
+        // 先判断收费方式：按月付费时年度计划总课时必须大于0；按课时付费不检查
+        if (knStudoc001Bean.getPayStyle() == 1) {
+            if (knStudoc001Bean.getYearLsnCnt() == null) {
+                msgList.add("请输入年度计划总课时");
+            } else if (knStudoc001Bean.getYearLsnCnt() <= 0) {
+                msgList.add("年度计划总课时必须大于0");
+            }
         }
 
         if (knStudoc001Bean.getMinutesPerLsn() == null || knStudoc001Bean.getMinutesPerLsn() == 0) {

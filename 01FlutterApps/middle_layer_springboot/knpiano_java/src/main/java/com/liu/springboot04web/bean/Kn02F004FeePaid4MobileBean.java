@@ -38,10 +38,47 @@ public class Kn02F004FeePaid4MobileBean implements KnPianoBean {
     protected float     lsnCount;
     protected float     lsnFee;
     protected Integer   ownFlg;
+    protected Integer   badDebtFlg;
+    protected String    memo;
     // 为了按月交费的计划课的精算业务，需要《学生档案》表里对象科目的最新价格
     protected float     subjectPrice;
     // 新增：识别该精算课费是不是预支付的课费（只有advcFlg=0 是预支付课费）
     protected Integer   advcFlg;
+    // 坏账一览用：标识是否为加课换正课产生的坏账（0=普通课费，1=加课换正课）
+    protected Integer   extra2ScheFlg;
+    // 坏账一览用：换正课日期（加课换正课时有值，普通课费为空）
+    protected String    newScanqrDate;
+    // 坏账详情用：上课时长（分钟数，来自 t_info_lesson.class_duration）
+    protected Integer   classDuration;
+    // 课程明细用：签到日期（来自 t_info_lesson.scanqr_date）
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm")
+    protected Date      scanqrDate;
+    // 课程明细用：计划上课时间（来自 t_info_lesson.schedual_date）
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm")
+    protected Date      schedualDate;
+    // 课程明细用：调课后时间（来自 t_info_lesson.lsn_adjusted_date，未调课为null）
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm")
+    protected Date      lsnAdjustedDate;
+    // 课程费用详细画面初期化用：该课费对应的所有课程上课日期（"日/月-星期"格式逗号拼接，如"9/8-Sun,16/8-Sun"）
+    protected String    lessonDates;
+
+    public String getLessonDates() { return lessonDates; }
+    public void setLessonDates(String lessonDates) { this.lessonDates = lessonDates; }
+
+    public Date getScanqrDate() { return scanqrDate; }
+    public void setScanqrDate(Date scanqrDate) { this.scanqrDate = scanqrDate; }
+
+    public Date getSchedualDate() { return schedualDate; }
+    public void setSchedualDate(Date schedualDate) { this.schedualDate = schedualDate; }
+
+    public Date getLsnAdjustedDate() { return lsnAdjustedDate; }
+    public void setLsnAdjustedDate(Date lsnAdjustedDate) { this.lsnAdjustedDate = lsnAdjustedDate; }
+
+    public Integer getExtra2ScheFlg() { return extra2ScheFlg; }
+    public void setExtra2ScheFlg(Integer extra2ScheFlg) { this.extra2ScheFlg = extra2ScheFlg; }
+
+    public String getNewScanqrDate() { return newScanqrDate; }
+    public void setNewScanqrDate(String newScanqrDate) { this.newScanqrDate = newScanqrDate; }
 
     public float getSubjectPrice() {
         return subjectPrice;
@@ -187,5 +224,23 @@ public class Kn02F004FeePaid4MobileBean implements KnPianoBean {
     public void setAdvcFlg(Integer advcFlg) {
         this.advcFlg = advcFlg;
     }
-    
+    public Integer getBadDebtFlg() {
+        return badDebtFlg;
+    }
+    public void setBadDebtFlg(Integer badDebtFlg) {
+        this.badDebtFlg = badDebtFlg;
+    }
+    public String getMemo() {
+        return memo;
+    }
+    public void setMemo(String memo) {
+        this.memo = memo;
+    }
+    public Integer getClassDuration() {
+        return classDuration;
+    }
+    public void setClassDuration(Integer classDuration) {
+        this.classDuration = classDuration;
+    }
+
 }

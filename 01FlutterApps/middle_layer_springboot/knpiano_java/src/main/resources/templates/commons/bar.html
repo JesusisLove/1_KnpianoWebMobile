@@ -9,6 +9,7 @@
 <body>
     <!--topbar-->
     <nav class="navbar navbar-dark sticky-top bg-dark flex-md-nowrap p-0 shadow" th:fragment="topbar">
+        <th:block th:replace="~{commons/env :: mark}"></th:block>
         <!-- 2020/07/30 学习 thymeleaf 公共片段的抽取和引用：在此抽取片段 -->
         <a class="navbar-brand col-md-3 col-lg-2 mr-0 px-3" href="#">[[${session.loginUser}]]</a>
         <button class="navbar-toggler position-absolute d-md-none collapsed" type="button" data-toggle="collapse"
@@ -86,6 +87,12 @@
                     </a>
                     <ul class="submenu">
                         <li>
+                            <a class="nav-link" href="#" th:href="@{/kn_lsn_001_trendy_all}"
+                                th:class="${activeUri}=='kn_lsn_trendy_link_active'?'nav-link active':'nav-link'">
+                                <i class="fas fa-calendar-alt"></i> 学生课程表
+                            </a>
+                        </li>
+                        <li>
                             <a class="nav-link" href="#" th:href="@{/kn_lsn_001_all}"
                                 th:class="${activeUri}=='kn_lsn_001_link_active'?'nav-link active':'nav-link'">
                                 <i class="fas fa-file"></i> 课程信息管理
@@ -95,6 +102,12 @@
                             <a class="nav-link" href="#" th:href="@{/kn_extratosche_all}"
                                 th:class="${activeUri}=='kn_extra_lesson_link_active'?'nav-link active':'nav-link'">
                                 <i class="fas fa-file"></i> 加课消化管理
+                            </a>
+                        </li>
+                        <li>
+                            <a class="nav-link" href="#" th:href="@{/kn_batch_extra_to_sche/step1}"
+                                th:class="${activeUri}=='kn_batch_extra_link_active'?'nav-link active':'nav-link'">
+                                <i class="fas fa-tasks"></i> 批量加课换正课
                             </a>
                         </li>
                         <li>
@@ -167,8 +180,7 @@
                             </a>
                         </li>
                         <li>
-                            <a class="nav-link" href="#"
-                                th:href="@{/kn_02_f_006_empty_lesson_fee_monthly_pay}"
+                            <a class="nav-link" href="#" th:href="@{/kn_02_f_006_empty_lesson_fee_monthly_pay}"
                                 th:class="${activeUri}=='kn_02_f_006_empty_lesson_fee_monthly_pay_link_active'?'nav-link active':'nav-link'">
                                 <i class="fas fa-file"></i> 空课学费按月支付
                             </a>
@@ -210,6 +222,13 @@
                             <a class="nav-link" href="#" th:href="@{/kn_lsn_counting}"
                                 th:class="${activeUri == 'kn_lsn_counting_active'} ? 'nav-link active' : 'nav-link'">
                                 <i class="fas fa-chart-bar"></i> 学生课时进度统计
+                            </a>
+                        </li>
+                        <!-- [年度账单明细] 2026-11-28 -->
+                        <li>
+                            <a class="nav-link" href="#" th:href="@{/kn_annual_bill}"
+                                th:class="${activeUri == 'kn_annual_bill_active'} ? 'nav-link active' : 'nav-link'">
+                                <i class="fas fa-file-invoice-dollar"></i> 年度账单明细
                             </a>
                         </li>
                         <li>
@@ -274,6 +293,32 @@
                 </li>
             </ul>
         </div>
+
+        <!-- 菜单折叠列表：点模块标题展开/收起子菜单；打开画面时只展开当前画面所在的模块 -->
+        <style>
+            .sidebar-nav > li > a.menu-toggle { cursor: pointer; user-select: none; }
+            .sidebar-nav > li > a.menu-toggle::before {
+                content: '▸'; display: inline-block; width: 1em; transition: transform .15s;
+            }
+            .sidebar-nav > li.menu-open > a.menu-toggle::before { transform: rotate(90deg); }
+            .sidebar-nav > li:not(.menu-open) > .submenu { display: none; }
+        </style>
+        <script>
+            (function () {
+                var items = document.querySelectorAll('#sidebarMenu .sidebar-nav > li');
+                Array.prototype.forEach.call(items, function (li) {
+                    var title = li.querySelector(':scope > a.nav-link');
+                    var submenu = li.querySelector(':scope > .submenu');
+                    if (!title || !submenu) return;
+                    title.classList.add('menu-toggle');
+                    // 当前画面在这个模块里时，默认展开
+                    if (submenu.querySelector('.nav-link.active')) li.classList.add('menu-open');
+                    title.addEventListener('click', function () {
+                        li.classList.toggle('menu-open');
+                    });
+                });
+            })();
+        </script>
     </nav>
 </body>
 

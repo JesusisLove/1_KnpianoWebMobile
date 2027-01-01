@@ -8,6 +8,8 @@ import 'package:kn_piano/Constants.dart';
 import 'package:kn_piano/CommonProcess/customUI/FormFields.dart';
 
 import '../../CommonProcess/customUI/KnAppBar.dart';
+import '../../CommonProcess/customUI/KnDialog.dart';
+import '../../CommonProcess/KnMsg.dart';
 import 'KnSub001Bean.dart';
 
 // ignore: must_be_immutable
@@ -132,80 +134,63 @@ class _SubjectAddEditState extends State<SubjectAddEdit> {
 
   void _submitForm() async {
     if (_formKey.currentState!.validate()) {
-      // 显示进度对话框
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (BuildContext context) {
-          return WillPopScope(
-            onWillPop: () async => false,
-            child: AlertDialog(
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const CircularProgressIndicator(),
-                  const SizedBox(height: 16),
-                  Text('正在${widget.showMode}科目信息...'),
-                ],
-              ),
-            ),
-          );
-        },
-      );
       _formKey.currentState!.save();
 
-      // 科目新规编辑画面，点击“保存”按钮的url请求
-      final String apiUrl = '${KnConfig.apiBaseUrl}${Constants.subjectInfoAdd}';
-
-      var response = await http.post(
-        Uri.parse(apiUrl),
-        headers: <String, String>{
-          'Content-Type': 'application/json; charset=UTF-8',
-        },
-        body: jsonEncode(<String, dynamic>{
-          'subjectId': subjectId,
-          'subjectName': subjectName,
-          'delFlg': delFlg,
-        }),
+      // A类：显示进度对话框
+      final dismiss = KnDialog.showLoading(
+        context, widget.knBgColor, widget.knFontColor,
+        KnMsg.i.loadingSubjectSave.replaceFirst('%s', widget.showMode ?? ''),
       );
 
-      // 关闭进度对话框
-      if (mounted) {
-        Navigator.of(context).pop();
-      }
+      // 科目新规编辑画面，点击”保存”按钮的url请求
+      final String apiUrl = '${KnConfig.apiBaseUrl}${Constants.subjectInfoAdd}';
 
-      if (response.statusCode == 200) {
-        showDialog(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('提交成功'),
-            content: const Text('科目信息已保存'),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => {
-                  // 直接退回到一览画面
-                  Navigator.of(context).pop(),
-                  Navigator.of(context).pop(true) // 关闭当前页面并返回成功标识
-                },
-                child: const Text('确定'),
-              ),
-            ],
-          ),
+      try {
+        var response = await http.post(
+          Uri.parse(apiUrl),
+          headers: <String, String>{
+            'Content-Type': 'application/json; charset=UTF-8',
+          },
+          body: jsonEncode(<String, dynamic>{
+            'subjectId': subjectId,
+            'subjectName': subjectName,
+            'delFlg': delFlg,
+          }),
         );
-      } else {
-        showDialog(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('提交失败'),
-            content: Text('错误: ${response.body}'),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('确定'),
-              ),
-            ],
-          ),
-        );
+
+        dismiss();
+        if (response.statusCode == 200) {
+          // C类：成功提示（确定后返回一览画面）
+          if (mounted) {
+            KnDialog.showInfo(
+              context, widget.knBgColor, widget.knFontColor,
+              KnMsg.i.titleSubmitSuccess,
+              KnMsg.i.successSubjectSave,
+              onConfirm: () {
+                Navigator.of(context).pop();
+                Navigator.of(context).pop(true);
+              },
+            );
+          }
+        } else {
+          // C类：失败提示
+          if (mounted) {
+            KnDialog.showInfo(
+              context, widget.knBgColor, widget.knFontColor,
+              KnMsg.i.titleSubmitFailed,
+              '错误: ${response.body}',
+            );
+          }
+        }
+      } catch (e) {
+        dismiss();
+        if (mounted) {
+          KnDialog.showInfo(
+            context, widget.knBgColor, widget.knFontColor,
+            KnMsg.i.titleError,
+            '错误: $e',
+          );
+        }
       }
     }
   }

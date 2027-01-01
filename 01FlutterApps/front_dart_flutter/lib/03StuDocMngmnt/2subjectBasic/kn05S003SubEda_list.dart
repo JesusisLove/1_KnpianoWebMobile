@@ -7,7 +7,6 @@ import 'dart:convert';
 import '../../ApiConfig/KnApiConfig.dart';
 import '../../CommonProcess/customUI/KnAppBar.dart';
 import '../../Constants.dart';
-import '../../theme/theme_extensions.dart'; // [Flutter页面主题改造] 2026-01-21 添加主题扩展
 import 'Kn05S003SubjectEdabnBean.dart';
 import 'kn05S003SubEda_add_edit.dart';
 import '../../CommonProcess/customUI/KnLoadingIndicator.dart'; // 导入自定义加载指示器
@@ -203,19 +202,31 @@ class _Kn05S003SubEdaListState extends State<Kn05S003SubEdaView> {
   }
 
   Widget _buildSubjectEdaItem(Kn05S003SubjectEdabnBean subjectEda) {
+    final double monthlyFee = subjectEda.subjectPrice * 4;
     return Card(
       child: ListTile(
         leading: const CircleAvatar(
-          // backgroundImage: NetworkImage(student.imageUrl), // 假设每个学生对象有一个imageUrl字段
-          // 如果没有图像URL，可以使用一个本地的占位符图像
           backgroundImage: AssetImage('images/student-placeholder.png'),
         ),
-        // title: Text(subjectEda.subjectName),
-        subtitle: Text(
-            '${subjectEda.subjectSubName} ¥ ${subjectEda.subjectPrice.toStringAsFixed(2)}'), // 科目价格保留两位小数
+        title: Text(subjectEda.subjectSubName),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
+            // 月课费 + 单价（左右排列，靠近按钮）
+            Text(
+              '月课费 ¥${monthlyFee.toStringAsFixed(2)}',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 15,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              '单价 ¥${subjectEda.subjectPrice.toStringAsFixed(2)}',
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+            const SizedBox(width: 12),
             // 编辑按钮
             IconButton(
               icon: const Icon(Icons.edit, color: Colors.blue),
@@ -253,32 +264,57 @@ class _Kn05S003SubEdaListState extends State<Kn05S003SubEdaView> {
                       showDialog(
                         context: context,
                         builder: (BuildContext context) {
-                          return AlertDialog(
-                            title: Text('删除确认',
-                                style: KnElementTextStyle.dialogTitle(context,
-                                    color: Constants.stuDocThemeColor)),
-                            content: Text('确定要删除【${subjectEda.subjectName}】这门科目吗？',
-                                style: KnElementTextStyle.dialogContent(context)),
-                            actions: <Widget>[
-                              TextButton(
-                                child: Text('取消',
-                                    style: KnElementTextStyle.buttonText(context,
-                                        color: Colors.red)),
-                                onPressed: () {
-                                  Navigator.of(context).pop(); // 关闭对话框
-                                },
+                          return Dialog(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            clipBehavior: Clip.antiAlias,
+                            insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 340),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: double.infinity,
+                                    color: widget.knBgColor,
+                                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.delete_outline, color: widget.knFontColor, size: 22),
+                                        const SizedBox(width: 8),
+                                        Text('删除确认', style: TextStyle(color: widget.knFontColor, fontSize: 17, fontWeight: FontWeight.bold)),
+                                      ],
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('确定要删除【${subjectEda.subjectSubName}】这个级别吗？'),
+                                        const SizedBox(height: 16),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.end,
+                                          children: [
+                                            TextButton(
+                                              child: const Text('取消', style: TextStyle(color: Colors.red)),
+                                              onPressed: () => Navigator.of(context).pop(),
+                                            ),
+                                            TextButton(
+                                              child: Text('确定', style: TextStyle(color: widget.knBgColor)),
+                                              onPressed: () {
+                                                _deleteSubjectEdaBan(subjectEda.subjectId, subjectEda.subjectSubId, subjectEda.subjectYear);
+                                                Navigator.of(context).pop();
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                              TextButton(
-                                child: Text('确定',
-                                    style: KnElementTextStyle.buttonText(context,
-                                        color: Constants.stuDocThemeColor)),
-                                onPressed: () {
-                                  _deleteSubjectEdaBan(subjectEda.subjectId,
-                                      subjectEda.subjectSubId);
-                                  Navigator.of(context).pop(); // 关闭对话框
-                                },
-                              ),
-                            ],
+                            ),
                           );
                         },
                       );
@@ -291,13 +327,14 @@ class _Kn05S003SubEdaListState extends State<Kn05S003SubEdaView> {
   }
 
   // 科目级别一览里的删除按钮按下事件
-  void _deleteSubjectEdaBan(String subjectId, String subjectSubId) async {
+  void _deleteSubjectEdaBan(String subjectId, String subjectSubId, int? subjectYear) async {
     setState(() {
       _isLoading = true; // 开始删除操作前设置为true
     });
 
     final String deleteUrl =
-        '${KnConfig.apiBaseUrl}${Constants.subjectEdaDelete}/$subjectId/$subjectSubId';
+        '${KnConfig.apiBaseUrl}${Constants.subjectEdaDelete}/$subjectId/$subjectSubId'
+        '${subjectYear != null ? '?subjectYear=$subjectYear' : ''}'; // 只删这一年
 
     try {
       http.delete(
@@ -316,15 +353,44 @@ class _Kn05S003SubEdaListState extends State<Kn05S003SubEdaView> {
           showDialog(
             context: context,
             builder: (BuildContext context) {
-              return AlertDialog(
-                title: const Text('删除失败'),
-                content: Text(response.body),
-                actions: <Widget>[
-                  TextButton(
-                    child: const Text('确定'),
-                    onPressed: () => Navigator.of(context).pop(),
+              return Dialog(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                clipBehavior: Clip.antiAlias,
+                insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        color: widget.knBgColor,
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.error_outline, color: widget.knFontColor, size: 22),
+                            const SizedBox(width: 8),
+                            Text('删除失败', style: TextStyle(color: widget.knFontColor, fontSize: 17, fontWeight: FontWeight.bold)),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(response.body),
+                            const SizedBox(height: 16),
+                            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                              TextButton(child: const Text('确定'), onPressed: () => Navigator.of(context).pop()),
+                            ]),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               );
             },
           );
@@ -337,15 +403,44 @@ class _Kn05S003SubEdaListState extends State<Kn05S003SubEdaView> {
         showDialog(
           context: context,
           builder: (BuildContext context) {
-            return AlertDialog(
-              title: const Text('操作异常'),
-              content: Text('发生错误: $error'),
-              actions: <Widget>[
-                TextButton(
-                  child: const Text('确定'),
-                  onPressed: () => Navigator.of(context).pop(),
+            return Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              clipBehavior: Clip.antiAlias,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      color: widget.knBgColor,
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.error_outline, color: widget.knFontColor, size: 22),
+                          const SizedBox(width: 8),
+                          Text('操作异常', style: TextStyle(color: widget.knFontColor, fontSize: 17, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('发生错误: $error'),
+                          const SizedBox(height: 16),
+                          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                            TextButton(child: const Text('确定'), onPressed: () => Navigator.of(context).pop()),
+                          ]),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             );
           },
         );
@@ -358,15 +453,44 @@ class _Kn05S003SubEdaListState extends State<Kn05S003SubEdaView> {
       showDialog(
         context: context,
         builder: (BuildContext context) {
-          return AlertDialog(
-            title: const Text('网络异常'),
-            content: const Text('无法连接到服务器'),
-            actions: <Widget>[
-              TextButton(
-                child: const Text('确定'),
-                onPressed: () => Navigator.of(context).pop(),
+          return Dialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            clipBehavior: Clip.antiAlias,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 340),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    color: widget.knBgColor,
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.error_outline, color: widget.knFontColor, size: 22),
+                        const SizedBox(width: 8),
+                        Text('网络异常', style: TextStyle(color: widget.knFontColor, fontSize: 17, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('无法连接到服务器'),
+                        const SizedBox(height: 16),
+                        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                          TextButton(child: const Text('确定'), onPressed: () => Navigator.of(context).pop()),
+                        ]),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           );
         },
       );

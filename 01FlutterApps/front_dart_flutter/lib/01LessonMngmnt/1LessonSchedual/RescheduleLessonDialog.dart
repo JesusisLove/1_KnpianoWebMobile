@@ -7,16 +7,21 @@ import '../../theme/theme_extensions.dart'; // [Flutter页面主题改造] 2026-
 import 'dart:convert';
 import 'ConflictInfo.dart'; // [课程排他状态功能] 2026-02-08
 import 'ConflictWarningDialog.dart'; // [课程排他状态功能] 2026-02-08
+import '../../CommonProcess/customUI/KnDialog.dart';
+import '../../CommonProcess/KnMsg.dart';
 
 class RescheduleLessonDialog extends StatefulWidget {
   final String lessonId;
   // [Bug修复] 2026-02-16 接收课时时长参数，避免硬编码45分钟
   final int classDuration;
+  // [调课逻辑改善] 2026-03-03 原排课日期（schedualDate），用于判断同一天/不同天
+  final String originalScheduleDate;
 
   const RescheduleLessonDialog({
     super.key,
     required this.lessonId,
     this.classDuration = 45, // 默认45分钟，兼容旧调用
+    this.originalScheduleDate = '', // 默认空字符串，兼容旧调用
   });
 
   @override
@@ -88,8 +93,8 @@ class _RescheduleLessonDialogState extends State<RescheduleLessonDialog> {
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: selectedDate, // 当前选择的日期
-      firstDate: DateTime(2010), // 设置一个足够早的年份作为可选择的最早日期
-      lastDate: DateTime(9999), // 设置一个足够晚的年份作为可选择的最晚日期
+      firstDate: DateTime(2024, 1, 1),
+      lastDate: DateTime(DateTime.now().year + 1, 12, 31), // 动态取次年年底
 
       // 关键部分: 不需要设置selectableDayPredicate，或者设置为始终返回true
       // selectableDayPredicate 默认允许选择所有日期
@@ -140,44 +145,37 @@ class _RescheduleLessonDialogState extends State<RescheduleLessonDialog> {
 
     // 验证小时在08-21点以内
     if (selectedHour < 8 || selectedHour > 21) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请选择有效的时间段从8点-21点')),
-      );
+      KnDialog.showSnackBar(context, '请选择有效的时间段从8点-21点',
+          type: KnSnackType.warning);
       return;
     }
 
     // 验证分钟只有（00.15，30，45）有效
     if (![0, 15, 30, 45].contains(selectedMinute)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('有效的分钟只有00，15，30，45')),
-      );
+      KnDialog.showSnackBar(context, '有效的分钟只有00，15，30，45',
+          type: KnSnackType.warning);
       return;
     }
 
     // 格式化日期和时间
     final formattedTime =
         '${selectedTime.hour.toString().padLeft(2, '0')}:${selectedTime.minute.toString().padLeft(2, '0')}';
-    final lsnAdjustedDate =
-        '${DateFormat('yyyy-MM-dd').format(selectedDate!)} $formattedTime';
+    final newDateStr = DateFormat('yyyy-MM-dd').format(selectedDate!);
+    final newDateTimeStr = '$newDateStr $formattedTime';
 
-    final Map<String, dynamic> adjustedStuLsn = {
-      'lessonId': widget.lessonId,
-      'lsnAdjustedDate': lsnAdjustedDate,
-    };
-
-    _saveLesson(adjustedStuLsn);
+    // [统一调课API] 2026-03-21 同一天/跨日期判断交由服务端处理
+    _saveLesson({'lessonId': widget.lessonId, 'newDateTime': newDateTimeStr});
   }
 
   // [课程排他状态功能] 2026-02-10 调课冲突检测（塞课场景）
+  // [统一调课API] 2026-03-21 统一端点，同一天/跨日期判断由服务端处理
   Future<void> _saveLesson(Map<String, dynamic> lessonData,
       {bool forceOverlap = false}) async {
     try {
       // 添加强制保存标记
       lessonData['forceOverlap'] = forceOverlap;
 
-      // 使用调课专用API
-      final String apiUpdateTimeUrl =
-          '${KnConfig.apiBaseUrl}${Constants.apiUpdateLessonTime}';
+      final String apiUpdateTimeUrl = '${KnConfig.apiBaseUrl}${Constants.apiRescheduleUnified}';
       final response = await http.post(
         Uri.parse(apiUpdateTimeUrl),
         headers: {'Content-Type': 'application/json'},
@@ -263,22 +261,7 @@ class _RescheduleLessonDialogState extends State<RescheduleLessonDialog> {
   }
 
   void _showErrorDialog(String message) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('错误'),
-          content: Text(message),
-          actions: <Widget>[
-            TextButton(
-              child: const Text('确定'),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-          ],
-        );
-      },
-    );
+    KnDialog.showInfo(context, Constants.lessonThemeColor, Colors.white,
+        KnMsg.i.titleError, message);
   }
 }

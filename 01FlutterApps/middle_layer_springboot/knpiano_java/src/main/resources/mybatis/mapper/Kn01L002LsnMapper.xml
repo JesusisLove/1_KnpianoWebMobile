@@ -82,6 +82,31 @@ https://mybatis.org/mybatis-3/getting-started.html
            or (lsn_adjusted_date is null and substring(schedual_date,1,10) = #{schedualDate})
     </select>
 
+    <!-- [性能优化] 2026-03-02 课程表新潮版：一次性获取一整周的课程数据，替代7次按日查询 -->
+    <!-- 与 getInfoListByDay 逻辑相同：有调课日期时用调课日期匹配，无调课日期时用原排课日期匹配 -->
+    <select id="getInfoListByWeek" resultType="com.liu.springboot04web.bean.Kn01L002LsnBean">
+        select
+            lesson_id
+            ,stu_id
+            ,subject_id
+            ,subject_sub_id
+            ,stu_name
+            ,subject_name
+            ,subject_sub_name
+            ,class_duration
+            ,lesson_type
+            ,schedual_date
+            ,scanQR_date
+            ,lsn_adjusted_date
+            ,extra_to_dur_date
+            ,memo
+        from v_info_lesson
+        where (lsn_adjusted_date is not null
+               and substring(lsn_adjusted_date,1,10) between #{startDate} and #{endDate})
+           or (lsn_adjusted_date is null
+               and substring(schedual_date,1,10) between #{startDate} and #{endDate})
+    </select>
+
     <select id= "getInfoById" resultType="com.liu.springboot04web.bean.Kn01L002LsnBean">
         select * from v_info_lesson
         where lesson_id = #{lessonId}
@@ -89,29 +114,37 @@ https://mybatis.org/mybatis-3/getting-started.html
 
     <!-- 手机前端： XXXX的课程进度统计 查询谋学生该年度所有月份已经上完课的详细信息 -->
     <select id="getScanSQLsnInfoByYear" resultType="com.liu.springboot04web.bean.Kn01L002LsnBean">
-        SELECT 
+        SELECT
             main.*,
-            CASE 
-                WHEN sub.lesson_id IS NOT NULL THEN 1 
-                ELSE 0 
+            CASE
+                WHEN sub.lesson_id IS NOT NULL THEN 1
+                ELSE 0
             END AS is_from_picese_lsn,
-            CASE 
-                WHEN sche.lesson_id IS NOT NULL THEN 1 
-                ELSE 0 
-            END AS is_extra_to_sche_lsn
+            CASE
+                WHEN sche.lesson_id IS NOT NULL THEN 1
+                ELSE 0
+            END AS is_extra_to_sche_lsn,
+            COALESCE(fee.bad_debt_flg, 0) AS bad_debt_flg
         FROM v_info_lesson_include_extra2sche main
         LEFT JOIN (
             <!-- 查看是否有零碎加课拼凑整课转正课的课程记录 -->
-            SELECT DISTINCT lesson_id 
+            SELECT DISTINCT lesson_id
             FROM t_info_lesson_pieces_extra_to_sche
-        ) sub 
+        ) sub
         ON main.lesson_id = sub.lesson_id
         LEFT JOIN (
             <!-- 查看是否有消化完了的加课换正课的课程记录 -->
-            SELECT lesson_id 
+            SELECT lesson_id
             FROM t_info_lesson_extra_to_sche
         ) sche
         ON main.lesson_id = sche.lesson_id
+        LEFT JOIN (
+            <!-- 取得课费表的坏账标记 -->
+            SELECT lesson_id, bad_debt_flg
+            FROM t_info_lesson_fee
+            WHERE del_flg = 0
+        ) fee
+        ON main.lesson_id = fee.lesson_id
         WHERE main.stu_id = #{stuId}
         AND substring(main.schedual_date,1,4) = #{year}
         AND main.scanQR_date is not null;
@@ -232,13 +265,14 @@ https://mybatis.org/mybatis-3/getting-started.html
     </update>
 
     <update id="updateLessonTime">
-        update t_info_lesson 
+        update t_info_lesson
         <choose>
             <when test="lsnAdjustedDate != null">
                 Set lsn_adjusted_date = #{lsnAdjustedDate}
             </when>
+            <!-- [调课逻辑改善] 2026-03-03 同日期调课时，同时清除 lsn_adjusted_date -->
             <otherwise>
-                Set schedual_date = #{schedualDate}
+                Set schedual_date = #{schedualDate}, lsn_adjusted_date = NULL
             </otherwise>
         </choose>
         where lesson_id = #{lessonId}

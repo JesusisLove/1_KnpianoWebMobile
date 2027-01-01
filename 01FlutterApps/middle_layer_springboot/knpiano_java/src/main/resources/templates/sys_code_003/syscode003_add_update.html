@@ -43,22 +43,22 @@
             <main role="main" class="col-md-9 ml-sm-auto col-lg-10 px-md-4">
                 <form th:action="@{/sys_code_003}" method="post">
                     <input type="hidden" name="_method" value="put" th:if="${targetinfo!=null}" />
-                    <div class="form-group"><br> <label>システムID</label> <input name="sysId" type="text"
-                            class="form-control" placeholder="システム自動採番、入力不可" readonly
+                    <div class="form-group"><br> <label>系统ID</label> <input name="sysId" type="text"
+                            class="form-control" placeholder="系统自动编号，不可输入" readonly
                             th:value="${targetinfo!=null}?${targetinfo.sysId}">
                     </div>
-                    <div class="form-group"><br> <label>テーブル编号</label> <input name="tableMngNo" type="text"
+                    <div class="form-group"><br> <label>表编号</label> <input name="tableMngNo" type="text"
                             th:readonly="${targetinfo!=null}" class="form-control" placeholder=""
                             th:value="${targetinfo!=null}?${targetinfo.tableMngNo}">
-                        <div class="form-group"><br> <label>項目ID</label> <input name="tableFieldNo" type="text"
+                        <div class="form-group"><br> <label>项目ID</label> <input name="tableFieldNo" type="text"
                                 th:readonly="${targetinfo!=null}" class="form-control" placeholder="2桁半角数字　例:01"
                                 th:value="${targetinfo!=null}?${targetinfo.tableFieldNo}">
                         </div>
-                        <div class="form-group"><br> <label>コードID</label> <input name="tableCodeId" type="text"
+                        <div class="form-group"><br> <label>代码ID</label> <input name="tableCodeId" type="text"
                                 th:readonly="${targetinfo!=null}" class="form-control" placeholder="1桁半角数字　例:1"
                                 th:value="${targetinfo!=null}?${targetinfo.tableCodeId}">
                         </div>
-                        <div class="form-group"><br> <label>コード値</label> <input name="codeValue" type="text"
+                        <div class="form-group"><br> <label>代码值</label> <input name="codeValue" type="text"
                                 class="form-control" placeholder="使用中"
                                 th:value="${targetinfo!=null}?${targetinfo.codeValue}">
                         </div>

@@ -24,15 +24,11 @@ import java.util.Map;
 public class Kn02F006EmptyLessonFeeController {
 
     private List<String> knYear = null;
-    private Map<String, Object> backForwordMap;
 
     @Autowired
     Kn02F006EmptyLessonFeeDao kn02F006EmptyLessonFeeDao;
 
     public Kn02F006EmptyLessonFeeController() {
-        // 回传参数设置（画面检索部的查询参数）画面检索条件保持变量
-        backForwordMap = new HashMap<>();
-
         // ⚠️ 特别说明：此页面不使用系统统一的年度管理常量 SystemConstants.SYSTEM_STARTED_YEAR
         // 原因：空课学费功能从2025年启用，且需要向未来扩展（当前年+5年）
         // 其他页面使用 DateUtils.getYearList()（从2024年到当前年）
@@ -56,6 +52,8 @@ public class Kn02F006EmptyLessonFeeController {
         model.addAttribute("infoList", list);
 
         // 设置searchParams，让下拉框默认选中当前年度
+        // 2026-12-27 BUG-20261226-01：每次打开画面都新建一份，不能放在方法外面，否则两个人同时操作时，会显示成别人选的年度
+        Map<String, Object> backForwordMap = new HashMap<>();
         backForwordMap.put("selectedyear", currentYearStr);
         model.addAttribute("searchParams", backForwordMap);
 
@@ -78,13 +76,15 @@ public class Kn02F006EmptyLessonFeeController {
         String selectedYear = (String) queryParams.get("selectedyear");
 
         if (!validateHasError(model, queryParams)) {
-            // 查询达到43节课的学生列表
+            // 查询达到年度计划总课时的学生列表
             List<Kn02F006EmptyLessonFeeBean> list = kn02F006EmptyLessonFeeDao
                     .getStudentsReached43Lessons(selectedYear);
             model.addAttribute("infoList", list);
         }
 
         // 回传参数设置（画面检索部的查询参数）
+        // 2026-12-27 BUG-20261226-01：每次检索都新建一份，不能放在方法外面，否则两个人同时操作时，会显示成别人选的年度
+        Map<String, Object> backForwordMap = new HashMap<>();
         backForwordMap.putAll(queryParams);
         model.addAttribute("searchParams", backForwordMap);
 
@@ -175,28 +175,18 @@ public class Kn02F006EmptyLessonFeeController {
             String subjectId = bean.getSubjectId();
             String stuName = bean.getStuName();
             String subjectName = bean.getSubjectName();
-            Integer monthsCompleted = bean.getMonthsCompleted();
+            Integer targetMonth = bean.getTargetMonth();
             String year = bean.getYear();
 
-            // 计算剩余月份：从 monthsCompleted + 1 到 12
-            int startMonth = monthsCompleted + 1;
-            int endMonth = 12;
+            // 构造目标日期：YYYY-MM-01
+            String targetDate = String.format("%s-%02d-01", year, targetMonth);
 
-            // 为剩余每个月生成临时课程
-            for (int month = startMonth; month <= endMonth; month++) {
-                // 构造目标日期：YYYY-MM-01
-                String targetDate = String.format("%s-%02d-01", year, month);
-
-                // 调用存储过程生成临时课程和课费
-                kn02F006EmptyLessonFeeDao.callInsertTmpLessonInfo(stuId, subjectId, targetDate);
-            }
-
-            // 计算生成的月份数
-            int generatedMonths = endMonth - startMonth + 1;
+            // 调用存储过程生成该月的临时课程和课费
+            kn02F006EmptyLessonFeeDao.callInsertTmpLessonInfo(stuId, subjectId, targetDate);
 
             // 返回成功消息
-            String successMessage = String.format("%s 的 %s 成功生成了 %d 个月的临时课程（%d月-%d月）。",
-                    stuName, subjectName, generatedMonths, startMonth, endMonth);
+            String successMessage = String.format("%s 的 %s 成功生成了 %d 月的空月课费。",
+                    stuName, subjectName, targetMonth);
 
             redirectAttributes.addFlashAttribute("successMessage", successMessage);
             return "redirect:/kn_02_f_006_empty_lesson_fee_monthly_pay";

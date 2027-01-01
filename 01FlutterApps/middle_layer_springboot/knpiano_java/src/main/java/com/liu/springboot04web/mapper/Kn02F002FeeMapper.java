@@ -44,4 +44,33 @@ public interface Kn02F002FeeMapper  {
 
     // 获取学生上一个月支付时使用的银行ID（用于设置默认银行）
     public String getLastPaymentBankId(@Param("stuId") String stuId, @Param("currentMonth") String currentMonth);
+
+    // 坏账处理：标记坏账（普通课费）
+    int markBadDebt(@Param("lsnFeeId") String lsnFeeId, @Param("memo") String memo);
+
+    // 坏账处理：标记坏账（加课换正课课费）
+    int markBadDebtForExtra2Sche(@Param("lsnFeeId") String lsnFeeId, @Param("memo") String memo);
+
+    // 坏账处理：撤销坏账（普通课费）
+    int undoBadDebt(@Param("lsnFeeId") String lsnFeeId);
+
+    // 坏账处理：撤销坏账（加课换正课课费）
+    int undoBadDebtForExtra2Sche(@Param("lsnFeeId") String lsnFeeId);
+
+    // 坏账一览取得
+    List<Kn02F004FeePaid4MobileBean> getBadDebtList(@Param("year") String year);
+
+    // 坏账详情取得（按lsn_fee_id查询对应的所有课程记录，用于详情对话框）
+    List<Kn02F004FeePaid4MobileBean> getBadDebtDetailByFeeId(@Param("lsnFeeId") String lsnFeeId);
+
+    // 课程明细取得（按lsn_fee_id查询该课费对应的所有课程签到/计划/调课时间，用于学费账单弹窗内展开显示）
+    List<Kn02F004FeePaid4MobileBean> getLessonDetailByFeeId(@Param("lsnFeeId") String lsnFeeId);
+
+    // 课程日期批量取得（按lsn_fee_id列表批量查询每个课费对应的上课日期，"日/月-星期"格式逗号拼接，
+    // 用于课程费用详细画面初期化时展示课费ID与课程的对应关系）
+    List<Map<String, Object>> getLessonDatesByFeeIds(@Param("lsnFeeIds") List<String> lsnFeeIds);
+
+    // 课程明细批量取得（按lsn_fee_id列表批量查询每个课费对应的所有课程签到/计划/调课时间，
+    // 用于学费账单弹窗画面初期化时一次性取得该月所有课费的课程明细）
+    List<Kn02F004FeePaid4MobileBean> getLessonDetailByFeeIds(@Param("lsnFeeIds") List<String> lsnFeeIds);
 }
