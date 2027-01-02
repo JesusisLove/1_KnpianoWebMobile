@@ -374,11 +374,12 @@
                                         <td>[[${info.subjectPrice}]]</td>
                                         <td>[[${info.minutesPerLsn}]]</td>
                                         <td>
-                                            <span th:if="${info.schedualDate != null}"
-                                                th:text="${#dates.format(info.schedualDate, 'yyyy-MM-dd HH:mm')}"
-                                                th:class="${info.schedualDate < #dates.createNow() ? 'past-date' : ''}"></span>
-                                            <input th:if="${info.schedualDate == null}" type="text"
-                                                class="form-control schedule-input hidden" placeholder="yyyy-MM-dd HH:mm">
+                                            <!-- 2027-01-02 推算的排课日期全部可修改：原来有日期时用 span 显示文字，不能改；
+                                                 没有日期时，打勾后才出现输入框。现在一律直接显示输入框，推算出的日期放在里面，可以修改 -->
+                                            <input type="text" class="form-control schedule-input" style="min-width: 160px;"
+                                                th:value="${info.schedualDate != null ? #dates.format(info.schedualDate, 'yyyy-MM-dd HH:mm') : ''}"
+                                                th:classappend="${info.schedualDate != null and info.schedualDate < #dates.createNow() ? 'past-date' : ''}"
+                                                placeholder="yyyy-MM-dd HH:mm">
                                         </td>
                                     </tr>
                                 </tbody>
@@ -528,13 +529,21 @@
         });
 
         // 处理复选框改变事件
-        document.querySelectorAll('.row-checkbox').forEach(function (checkbox) {
-            checkbox.addEventListener('change', function () {
-                var row = this.closest('tr');
-                var scheduleInput = row.querySelector('.schedule-input');
-                if (scheduleInput) {
-                    scheduleInput.classList.toggle('hidden', !this.checked);
-                }
+        // 2027-01-02 推算的排课日期全部可修改：输入框一直显示，不再随打勾显示或隐藏，所以停用
+        // document.querySelectorAll('.row-checkbox').forEach(function (checkbox) {
+        //     checkbox.addEventListener('change', function () {
+        //         var row = this.closest('tr');
+        //         var scheduleInput = row.querySelector('.schedule-input');
+        //         if (scheduleInput) {
+        //             scheduleInput.classList.toggle('hidden', !this.checked);
+        //         }
+        //     });
+        // });
+
+        // 2027-01-02 推算的排课日期全部可修改：修改日期后，过去的日期显示红色，将来的日期显示黑色
+        document.querySelectorAll('.schedule-input').forEach(function (input) {
+            input.addEventListener('input', function () {
+                this.classList.toggle('past-date', new Date(this.value.replace(' ', 'T')) < new Date());
             });
         });
 
@@ -558,11 +567,11 @@
             document.querySelectorAll('.row-checkbox:checked').forEach(function (checkbox) {
                 var row = checkbox.closest('tr');
                 var dateCell = row.cells[10];
-                var spanEl = dateCell.querySelector('span');
+                // 2027-01-02 推算的排课日期全部可修改：一律读取输入框里的日期（原来有 span 时读取 span 的文字）
                 var inputEl = dateCell.querySelector('input');
-                var schedulePlan = spanEl ? spanEl.textContent : inputEl.value;
+                var schedulePlan = inputEl.value;
 
-                if (!spanEl && !isValidDateFormat(schedulePlan)) {
+                if (!isValidDateFormat(schedulePlan)) {
                     KnDialog.alert('请输入"yyyy-MM-dd HH:mm"格式的日期。', '输入提示');
                     return;
                 }
