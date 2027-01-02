@@ -82,7 +82,15 @@ BEGIN
 	  AND LEFT(lsn.schedual_date,4) = LEFT(CURDATE(),4))
 	UNION ALL
 	-- 第二部分：获取学生在课程信息表中的现有课程数据
-	SELECT 
+	/* 2027-01-02 
+	BUG票号：BUG-20270102-01 按月预支付画面同一科目显示两行 修正
+	   原因：如果Batch排课后，老师又在原来的计划课时间手动再排一次课，课程表里会有两条相同的课程记录，画面上同一科目就显示两行。
+	   什么时候会发生：同一个学生、同一个科目，最后一次签到的月计划课有两节以上，并且计划排课日期完全相同。
+	                   例如把课调到别的日期上，又在原来的时间手动排了一节。
+	   对策：改成 SELECT DISTINCT，因为参考日期只需要提取一条就够了，内容完全相同的行只留一行。为的是避免画面上同一科目显示两行。
+	   参考BUG票：4_KNPianoDoc/2_KnPiano/KnPianoBug/BUG-20270102-按月预支付画面同一科目显示两行.md */
+	-- SELECT
+	SELECT DISTINCT
 		t1.stu_id,
 		t1.stu_name,
 		t1.subject_id,
